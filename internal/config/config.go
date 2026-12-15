@@ -57,11 +57,10 @@ func LoadFrom(lookup func(string) (string, bool), readFile func(string) ([]byte,
 	if err != nil {
 		return Config{}, err
 	}
-	baseURL, err := validateHTTPURL("CASTD_PUBLIC_BASE_URL", baseURLRaw)
+	baseURL, err := validateBaseURL("CASTD_PUBLIC_BASE_URL", baseURLRaw)
 	if err != nil {
 		return Config{}, err
 	}
-	baseURL = strings.TrimRight(baseURL, "/")
 
 	title, err := requireNonEmpty(lookup, "CASTD_PODCAST_TITLE")
 	if err != nil {
@@ -248,4 +247,21 @@ func validateHTTPURL(key, raw string) (string, error) {
 		return "", fmt.Errorf("%s must be an http:// or https:// URL with a host", key)
 	}
 	return trimmed, nil
+}
+
+func validateBaseURL(key, raw string) (string, error) {
+	trimmed, err := validateHTTPURL(key, raw)
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("%s must be a valid URL: %w", key, err)
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(trimmed, "#") {
+		return "", fmt.Errorf("%s must not include a query string or fragment", key)
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = strings.TrimRight(u.RawPath, "/")
+	return u.String(), nil
 }

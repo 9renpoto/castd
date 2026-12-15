@@ -40,6 +40,16 @@ func TestLoadFromDefaultsAndNormalization(t *testing.T) {
 	if cfg.PublicBaseURL != "https://podcast.example.com/base" {
 		t.Fatalf("PublicBaseURL = %q, want %q", cfg.PublicBaseURL, "https://podcast.example.com/base")
 	}
+
+	rootEnv := baseEnv()
+	rootEnv["CASTD_PUBLIC_BASE_URL"] = "https://podcast.example.com///"
+	rootCfg, err := LoadFrom(mapLookup(rootEnv), nil)
+	if err != nil {
+		t.Fatalf("LoadFrom(root) unexpected error: %v", err)
+	}
+	if rootCfg.PublicBaseURL != "https://podcast.example.com" {
+		t.Fatalf("rootCfg.PublicBaseURL = %q, want %q", rootCfg.PublicBaseURL, "https://podcast.example.com")
+	}
 	if cfg.DataDir != DefaultDataDir {
 		t.Fatalf("DataDir = %q, want %q", cfg.DataDir, DefaultDataDir)
 	}
@@ -194,6 +204,21 @@ func TestLoadFromValidationErrors(t *testing.T) {
 		{
 			name:    "missing host in public base url",
 			mutate:  func(m map[string]string) { m["CASTD_PUBLIC_BASE_URL"] = "https://" },
+			wantErr: "CASTD_PUBLIC_BASE_URL",
+		},
+		{
+			name:    "query string in public base url",
+			mutate:  func(m map[string]string) { m["CASTD_PUBLIC_BASE_URL"] = "https://podcast.example.com?campaign=/" },
+			wantErr: "CASTD_PUBLIC_BASE_URL",
+		},
+		{
+			name:    "bare question mark in public base url",
+			mutate:  func(m map[string]string) { m["CASTD_PUBLIC_BASE_URL"] = "https://podcast.example.com?" },
+			wantErr: "CASTD_PUBLIC_BASE_URL",
+		},
+		{
+			name:    "fragment in public base url",
+			mutate:  func(m map[string]string) { m["CASTD_PUBLIC_BASE_URL"] = "https://podcast.example.com#frag/" },
 			wantErr: "CASTD_PUBLIC_BASE_URL",
 		},
 		{
