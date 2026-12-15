@@ -1,3 +1,6 @@
 coverage:
+  paths:
+    - coverage/go.out
+    - coverage/lcov.info
   badge:
     path: public/coverage.svg

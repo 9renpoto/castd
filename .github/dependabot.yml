@@ -20,3 +20,11 @@ updates:
       tailwind:
         patterns:
           - "actions/*"
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    labels:
+      - "Type: Maintenance"
