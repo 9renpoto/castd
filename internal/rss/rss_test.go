@@ -260,7 +260,26 @@ func TestRenderValidationErrors(t *testing.T) {
 	if _, err := Render(Channel{PublicBaseURL: "https://pod.example.com"}, nil); err == nil {
 		t.Fatal("expected error for missing channel title")
 	}
-	if _, err := Render(Channel{Title: "Cast"}, nil); err == nil {
-		t.Fatal("expected error for missing PublicBaseURL")
+
+	invalidBaseURLs := []struct {
+		name string
+		url  string
+	}{
+		{name: "missing", url: ""},
+		{name: "query string", url: "https://pod.example.com?token=1"},
+		{name: "bare question mark", url: "https://pod.example.com?"},
+		{name: "fragment", url: "https://pod.example.com#frag"},
+		{name: "bare fragment", url: "https://pod.example.com#"},
+		{name: "invalid scheme", url: "ftp://pod.example.com"},
+		{name: "missing host", url: "https://"},
+	}
+
+	for _, tc := range invalidBaseURLs {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := Render(Channel{Title: "Cast", PublicBaseURL: tc.url}, nil); err == nil {
+				t.Fatalf("expected error for PublicBaseURL %q", tc.url)
+			}
+		})
 	}
 }

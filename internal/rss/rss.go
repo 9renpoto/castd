@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -106,9 +107,9 @@ func Render(ch Channel, episodes []Episode) ([]byte, error) {
 		return nil, errors.New("channel title is required")
 	}
 
-	baseURL := strings.TrimRight(strings.TrimSpace(ch.PublicBaseURL), "/")
-	if baseURL == "" {
-		return nil, errors.New("channel public base URL is required")
+	baseURL, err := normalizeBaseURL(ch.PublicBaseURL)
+	if err != nil {
+		return nil, err
 	}
 
 	link := strings.TrimSpace(ch.Link)
@@ -199,4 +200,24 @@ func Render(ch Channel, episodes []Episode) ([]byte, error) {
 	buf.Write(body)
 	buf.WriteByte('\n')
 	return buf.Bytes(), nil
+}
+
+func normalizeBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("channel public base URL is required")
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("channel public base URL is invalid: %w", err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("channel public base URL must be an http:// or https:// URL with a host")
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(trimmed, "#") {
+		return "", errors.New("channel public base URL must not include a query string or fragment")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = strings.TrimRight(u.RawPath, "/")
+	return u.String(), nil
 }
