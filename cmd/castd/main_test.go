@@ -9,18 +9,30 @@ import (
 func TestRunVersionFlag(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"-version"}, {"--version"}} {
-		var stdout, stderr bytes.Buffer
-		code := run(args, &stdout, &stderr)
-		if code != 0 {
-			t.Fatalf("run(%v) exit code = %d, want 0 (stderr=%q)", args, code, stderr.String())
-		}
-		if got, want := stdout.String(), "castd dev\n"; got != want {
-			t.Fatalf("run(%v) stdout = %q, want %q", args, got, want)
-		}
-		if stderr.Len() != 0 {
-			t.Fatalf("run(%v) unexpected stderr = %q", args, stderr.String())
-		}
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "single-dash", args: []string{"-version"}},
+		{name: "double-dash", args: []string{"--version"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr bytes.Buffer
+			code := run(tc.args, &stdout, &stderr)
+			if code != 0 {
+				t.Fatalf("run(%v) exit code = %d, want 0 (stderr=%q)", tc.args, code, stderr.String())
+			}
+			if got, want := stdout.String(), "castd dev\n"; got != want {
+				t.Fatalf("run(%v) stdout = %q, want %q", tc.args, got, want)
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("run(%v) unexpected stderr = %q", tc.args, stderr.String())
+			}
+		})
 	}
 }
 
