@@ -93,6 +93,9 @@ func Inspect(r io.ReadSeeker) (Info, error) {
 
 	var frameCount int64
 	var totalSeconds float64
+	var firstHdr frameHeader
+	var vbrFrames uint32
+	var hasVBR bool
 
 	for offset < audioEnd {
 		var hdrBytes [4]byte
@@ -117,24 +120,8 @@ func Inspect(r io.ReadSeeker) (Info, error) {
 			offset += int64(hdr.frameLen)
 			frameCount++
 			totalSeconds += float64(hdr.samplesPerFrame) / float64(hdr.sampleRate)
-
-			if vbrFrames, hasVBR := parseVBRFrameCount(hdr, payload); hasVBR && vbrFrames > 0 {
-				if offset < audioEnd {
-					var nextHdr [4]byte
-					if _, err := io.ReadFull(br, nextHdr[:]); err != nil {
-						return Info{}, fmt.Errorf("%w: truncated audio after VBR header: %v", ErrInvalidMP3, err)
-					}
-					if _, ok := parseFrameHeader(nextHdr); !ok {
-						return Info{}, fmt.Errorf("%w: invalid frame after VBR header", ErrInvalidMP3)
-					}
-				}
-				dur := float64(vbrFrames) * float64(hdr.samplesPerFrame) / float64(hdr.sampleRate)
-				return Info{
-					DurationSeconds: int64(math.Round(dur)),
-					SizeBytes:       totalSize,
-					FrameCount:      int64(vbrFrames),
-				}, nil
-			}
+			firstHdr = hdr
+			vbrFrames, hasVBR = parseVBRFrameCount(hdr, payload)
 			continue
 		}
 
@@ -148,6 +135,15 @@ func Inspect(r io.ReadSeeker) (Info, error) {
 
 	if frameCount == 0 {
 		return Info{}, fmt.Errorf("%w: zero audio frames", ErrInvalidMP3)
+	}
+
+	if hasVBR && vbrFrames > 0 {
+		dur := float64(vbrFrames) * float64(firstHdr.samplesPerFrame) / float64(firstHdr.sampleRate)
+		return Info{
+			DurationSeconds: int64(math.Round(dur)),
+			SizeBytes:       totalSize,
+			FrameCount:      int64(vbrFrames),
+		}, nil
 	}
 
 	return Info{

@@ -271,6 +271,21 @@ func TestInspectRejections(t *testing.T) {
 	nonLayer3 := append([]byte(nil), validFrame...)
 	nonLayer3[1] = (nonLayer3[1] &^ 0x06) | (0x02 << 1) // Layer II
 
+	xingPayload := make([]byte, 32+12)
+	copy(xingPayload[32:36], "Xing")
+	binary.BigEndian.PutUint32(xingPayload[36:40], 0x00000001)
+	binary.BigEndian.PutUint32(xingPayload[40:44], 100)
+	xingFrame := makeMPEGFrame(3, 9, 0, 0, 0, xingPayload)
+
+	vbriPayload := make([]byte, 32+18)
+	copy(vbriPayload[32:36], "VBRI")
+	binary.BigEndian.PutUint32(vbriPayload[46:50], 100)
+	vbriFrame := makeMPEGFrame(3, 9, 0, 0, 0, vbriPayload)
+
+	xingTruncatedSecond := append(append([]byte(nil), xingFrame...), validFrame[:20]...)
+	xingTrailingCorrupt := append(append(append([]byte(nil), xingFrame...), validFrame...), []byte("corrupt-trailing-data")...)
+	vbriTruncatedSecond := append(append([]byte(nil), vbriFrame...), validFrame[:20]...)
+
 	cases := []struct {
 		name string
 		data []byte
@@ -306,6 +321,18 @@ func TestInspectRejections(t *testing.T) {
 		{
 			name: "corrupted bytes after first frame",
 			data: append(append([]byte(nil), validFrame...), []byte("not-a-valid-frame-sync-bytes-here")...),
+		},
+		{
+			name: "Xing header with truncated second frame",
+			data: xingTruncatedSecond,
+		},
+		{
+			name: "Xing header with trailing corrupt bytes",
+			data: xingTrailingCorrupt,
+		},
+		{
+			name: "VBRI header with truncated second frame",
+			data: vbriTruncatedSecond,
 		},
 	}
 
