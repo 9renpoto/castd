@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -450,16 +452,23 @@ func (s *server) writeError(w http.ResponseWriter, status int, code, message str
 		// net/http does not hang draining an unread request body in finishRequest.
 		rc := http.NewResponseController(w)
 		_ = rc.Flush()
-		if conn, _, err := rc.Hijack(); err == nil {
+		if conn, rw, err := rc.Hijack(); err == nil {
+			_ = rw.Flush()
 			_ = conn.Close()
 		}
 	}
 }
 
 func (s *server) writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(payload); err != nil {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(payload); err != nil {
 		s.logger.Error("encode json response failed", slog.String("error", err.Error()))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	w.WriteHeader(status)
+	if _, err := w.Write(buf.Bytes()); err != nil {
+		s.logger.Error("write json response failed", slog.String("error", err.Error()))
 	}
 }

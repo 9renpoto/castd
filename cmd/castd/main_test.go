@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -102,13 +103,33 @@ func TestRunServerLifecycleAndGracefulShutdown(t *testing.T) {
 		t.Fatal("timed out waiting for server to listen")
 	}
 
-	resp, err := http.Get("http://" + listenAddr + "/healthz")
+	client := &http.Client{Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+
+	resp, err := client.Get("http://" + listenAddr + "/healthz")
 	if err != nil {
 		t.Fatalf("GET /healthz error = %v", err)
 	}
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /healthz status = %d, want 200", resp.StatusCode)
+	}
+
+	unauthResp, err := client.Get("http://" + listenAddr + "/api/episodes")
+	if err != nil {
+		t.Fatalf("GET /api/episodes error = %v", err)
+	}
+	unauthBody, readErr := io.ReadAll(unauthResp.Body)
+	_ = unauthResp.Body.Close()
+	if readErr != nil {
+		t.Fatalf("read unauthenticated 401 body error = %v", readErr)
+	}
+	if unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("GET /api/episodes status = %d, want 401", unauthResp.StatusCode)
+	}
+	if !strings.Contains(string(unauthBody), `"unauthorized"`) {
+		t.Fatalf("GET /api/episodes body = %q, want unauthorized code", string(unauthBody))
 	}
 
 	cancel()
@@ -180,7 +201,17 @@ func TestRunRejectedRequestDoesNotDrainStalledBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("http.ReadResponse() error = %v", err)
 	}
+	respBody, readErr := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	if readErr != nil {
+		t.Fatalf("read 401 response body error = %v", readErr)
+	}
+	if resp.Header.Get("Content-Length") == "" {
+		t.Fatalf("expected Content-Length header on rejected 401 response")
+	}
+	if !strings.Contains(string(respBody), `"unauthorized"`) {
+		t.Fatalf("401 body = %q, want unauthorized code", string(respBody))
+	}
 
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", resp.StatusCode)

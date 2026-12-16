@@ -1,0 +1,53 @@
+services:
+  castd:
+    build:
+      context: .
+      args:
+        VERSION: ${CASTD_VERSION:-dev}
+    image: ${CASTD_SMOKE_IMAGE:-castd:smoke}
+    read_only: true
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${CASTD_PORT:-8080}:8080"
+    environment:
+      CASTD_PUBLIC_BASE_URL: ${CASTD_PUBLIC_BASE_URL:-https://podcast.example.com}
+      CASTD_PODCAST_TITLE: ${CASTD_PODCAST_TITLE:-Smoke Test Podcast}
+      CASTD_PODCAST_DESCRIPTION: ${CASTD_PODCAST_DESCRIPTION:-Container smoke test feed}
+      CASTD_API_TOKEN: ${CASTD_API_TOKEN:-smoke-test-token}
+    volumes:
+      - castd-data:/data
+
+  static:
+    image: nginxinc/nginx-unprivileged:alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
+    depends_on:
+      - castd
+    ports:
+      - "127.0.0.1:${STATIC_PORT:-8081}:8080"
+    volumes:
+      - castd-data:/srv/castd:ro
+      - ./test/smoke/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  smoke:
+    image: ghcr.io/orange-opensource/hurl:8.1.0@sha256:f8aed33658ba793ed53c5a5b2e57cadd9ec9322c8b56c550652c1f4cbaa241c5
+    profiles:
+      - smoke
+    depends_on:
+      - castd
+      - static
+    volumes:
+      - ./test/smoke/smoke.hurl:/smoke/smoke.hurl:ro
+      - ./test/smoke/sample.mp3:/smoke/sample.mp3:ro
+    command:
+      - --test
+      - --file-root
+      - /smoke
+      - --variable
+      - api_token=${CASTD_API_TOKEN:-smoke-test-token}
+      - /smoke/smoke.hurl
+
+volumes:
+  castd-data:

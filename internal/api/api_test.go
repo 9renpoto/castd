@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,9 @@ func TestHealthzUnauthenticatedAndFailure(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"status":"ok"`) {
 		t.Fatalf("GET /healthz body = %s", rec.Body.String())
 	}
+	if got, want := rec.Header().Get("Content-Length"), strconv.Itoa(rec.Body.Len()); got != want {
+		t.Fatalf("GET /healthz Content-Length = %q, want %q", got, want)
+	}
 
 	// Remove data directory to simulate storage unavailability.
 	if err := os.RemoveAll(cfg.DataDir); err != nil {
@@ -173,6 +177,9 @@ func TestAuthMiddleware(t *testing.T) {
 			}
 			if got := rec.Header().Get("Connection"); got != "close" {
 				t.Fatalf("Connection = %q, want close", got)
+			}
+			if got, want := rec.Header().Get("Content-Length"), strconv.Itoa(rec.Body.Len()); got != want {
+				t.Fatalf("Content-Length = %q, want %q", got, want)
 			}
 			if code := decodeErrorCode(t, rec.Body.Bytes()); code != "unauthorized" {
 				t.Fatalf("error code = %q, want unauthorized", code)
@@ -350,6 +357,9 @@ func TestPutValidationAndErrorStatuses(t *testing.T) {
 		if got := rec.Header().Get("Connection"); got != "close" {
 			t.Fatalf("Connection = %q, want close", got)
 		}
+		if got, want := rec.Header().Get("Content-Length"), strconv.Itoa(rec.Body.Len()); got != want {
+			t.Fatalf("Content-Length = %q, want %q", got, want)
+		}
 		decodeErrorCode(t, rec.Body.Bytes())
 	})
 
@@ -500,6 +510,9 @@ func TestPutValidationAndErrorStatuses(t *testing.T) {
 		}
 		if got := rec.Header().Get("Connection"); got != "close" {
 			t.Fatalf("Connection = %q, want close", got)
+		}
+		if got, want := rec.Header().Get("Content-Length"), strconv.Itoa(rec.Body.Len()); got != want {
+			t.Fatalf("Content-Length = %q, want %q", got, want)
 		}
 		decodeErrorCode(t, rec.Body.Bytes())
 
