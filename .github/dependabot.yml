@@ -6,8 +6,6 @@ updates:
       interval: "monthly"
     cooldown:
       default-days: 7
-    labels:
-      - "Type: Maintenance"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
