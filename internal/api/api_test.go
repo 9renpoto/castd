@@ -171,6 +171,9 @@ func TestAuthMiddleware(t *testing.T) {
 			if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
 				t.Fatalf("WWW-Authenticate = %q, want Bearer", got)
 			}
+			if got := rec.Header().Get("Connection"); got != "close" {
+				t.Fatalf("Connection = %q, want close", got)
+			}
 			if code := decodeErrorCode(t, rec.Body.Bytes()); code != "unauthorized" {
 				t.Fatalf("error code = %q, want unauthorized", code)
 			}
@@ -344,6 +347,9 @@ func TestPutValidationAndErrorStatuses(t *testing.T) {
 		if rec.Code != http.StatusUnsupportedMediaType {
 			t.Fatalf("status = %d, want 415", rec.Code)
 		}
+		if got := rec.Header().Get("Connection"); got != "close" {
+			t.Fatalf("Connection = %q, want close", got)
+		}
 		decodeErrorCode(t, rec.Body.Bytes())
 	})
 
@@ -491,6 +497,9 @@ func TestPutValidationAndErrorStatuses(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("status = %d, want 413 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Connection"); got != "close" {
+			t.Fatalf("Connection = %q, want close", got)
 		}
 		decodeErrorCode(t, rec.Body.Bytes())
 

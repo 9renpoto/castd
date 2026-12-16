@@ -22,6 +22,8 @@ import (
 // version is overridden at build time via -ldflags "-X main.version=...".
 var version = "dev"
 
+const defaultReadTimeout = 10 * time.Minute
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -70,6 +72,7 @@ func runWithReady(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	srv := &http.Server{
 		Handler:           api.NewHandler(cfg, store, logger),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       defaultReadTimeout,
 		IdleTimeout:       60 * time.Second,
 	}
 

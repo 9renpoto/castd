@@ -433,12 +433,27 @@ func (s *server) toResponse(ep storage.Episode) EpisodeResponse {
 }
 
 func (s *server) writeError(w http.ResponseWriter, status int, code, message string) {
+	closeAfterError := false
+	switch status {
+	case http.StatusUnauthorized, http.StatusBadRequest, http.StatusUnsupportedMediaType, http.StatusRequestEntityTooLarge:
+		closeAfterError = true
+		w.Header().Set("Connection", "close")
+	}
 	s.writeJSON(w, status, errorEnvelope{
 		Error: errorBody{
 			Code:    code,
 			Message: message,
 		},
 	})
+	if closeAfterError {
+		// Flush the error response and close the underlying connection directly so
+		// net/http does not hang draining an unread request body in finishRequest.
+		rc := http.NewResponseController(w)
+		_ = rc.Flush()
+		if conn, _, err := rc.Hijack(); err == nil {
+			_ = conn.Close()
+		}
+	}
 }
 
 func (s *server) writeJSON(w http.ResponseWriter, status int, payload any) {
