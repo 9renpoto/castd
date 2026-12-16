@@ -1,6 +1,5 @@
 # castd
 
-[![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![CI](https://github.com/9renpoto/castd/actions/workflows/ci.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/ci.yml)
 [![Coverage](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
 
@@ -137,7 +136,6 @@ Issues and pull requests are welcome.
 
 # castd
 
-[![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![CI](https://github.com/9renpoto/castd/actions/workflows/ci.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/ci.yml)
 [![カバレッジ](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
 
