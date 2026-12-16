@@ -2,25 +2,17 @@ version: 2
 updates:
   - package-ecosystem: docker
     directory: "/.devcontainer"
-    schedule:
-      interval: "monthly"
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
     directory: "/"
-    schedule:
-      interval: "monthly"
     cooldown:
       default-days: 7
-    labels:
-      - "Type: Maintenance"
     groups:
-      tailwind:
+      actions:
         patterns:
           - "actions/*"
   - package-ecosystem: gomod
     directory: "/"
-    schedule:
-      interval: "monthly"
     cooldown:
       default-days: 7
