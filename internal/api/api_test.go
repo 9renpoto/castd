@@ -365,7 +365,7 @@ func TestPutValidationAndErrorStatuses(t *testing.T) {
 			{
 				name: "unknown field",
 				parts: []multipartPart{
-					{field: "titel", value: []byte("typo")},
+					{field: "unexpected_field", value: []byte("value")},
 					{field: "title", value: []byte("Valid")},
 					{field: "audio", filename: "a.mp3", value: validMP3},
 				},
