@@ -1,0 +1,15 @@
+.git
+.github
+coverage
+public
+docs
+scripts
+README.md
+AGENTS.md
+CHANGELOG.md
+GLOSSARY.md
+SECURITY.md
+hk.pkl
+*.test
+castd
+.DS_Store
