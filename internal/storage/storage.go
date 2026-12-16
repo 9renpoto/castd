@@ -23,6 +23,7 @@ const (
 	SchemaVersion = 1
 	// DefaultChannel is the channel key used in Phase 1.
 	DefaultChannel = "default"
+	staleTmpMaxAge = time.Hour
 )
 
 // ErrNotFound indicates that the requested episode ID does not exist.
@@ -66,9 +67,10 @@ type channelState struct {
 
 // Store manages atomic persistence of MP3 audio, state.json, and feed.xml under CASTD_DATA_DIR.
 type Store struct {
-	cfg config.Config
-	now func() time.Time
-	mu  sync.Mutex
+	cfg              config.Config
+	now              func() time.Time
+	mu               sync.Mutex
+	beforeWriteState func() error
 }
 
 // Open initializes the storage layout, cleans stale temporary files, and regenerates feed.xml.
@@ -96,11 +98,10 @@ func OpenWithClock(cfg config.Config, now func() time.Time) (*Store, error) {
 		}
 	}
 
-	if err := s.cleanTmpDir(); err != nil {
-		return nil, fmt.Errorf("clean tmp directory: %w", err)
-	}
-
 	if err := s.withLock(func() error {
+		if err := s.cleanTmpDirLocked(); err != nil {
+			return fmt.Errorf("clean tmp directory: %w", err)
+		}
 		st, exists, err := s.loadState()
 		if err != nil {
 			return err
@@ -202,6 +203,20 @@ func (s *Store) Upsert(in UpsertInput) (Episode, bool, error) {
 		}
 
 		mp3Dest := s.episodePath(in.ID)
+		var backupPath string
+		if exists {
+			var err error
+			backupPath, err = s.backupExistingMP3(mp3Dest)
+			if err != nil {
+				return fmt.Errorf("backup existing mp3: %w", err)
+			}
+			defer func() {
+				if backupPath != "" {
+					_ = os.Remove(backupPath)
+				}
+			}()
+		}
+
 		if err := os.Rename(in.StagedAudioPath, mp3Dest); err != nil {
 			return fmt.Errorf("promote mp3: %w", err)
 		}
@@ -213,6 +228,12 @@ func (s *Store) Upsert(in UpsertInput) (Episode, bool, error) {
 		if err := s.writeStateLocked(st); err != nil {
 			if created {
 				_ = os.Remove(mp3Dest)
+				_ = syncDir(s.episodesDir())
+			} else if backupPath != "" {
+				if restoreErr := os.Rename(backupPath, mp3Dest); restoreErr == nil {
+					backupPath = ""
+					_ = syncDir(s.episodesDir())
+				}
 			}
 			return err
 		}
@@ -352,17 +373,61 @@ func validateEpisodeID(id string) error {
 	return nil
 }
 
-func (s *Store) cleanTmpDir() error {
+func (s *Store) cleanTmpDirLocked() error {
 	entries, err := os.ReadDir(s.tmpDir())
 	if err != nil {
 		return err
 	}
+	now := s.now()
 	for _, entry := range entries {
-		if err := os.RemoveAll(filepath.Join(s.tmpDir(), entry.Name())); err != nil {
+		name := entry.Name()
+		path := filepath.Join(s.tmpDir(), name)
+		// Internal .write-* and .backup-* files are only created while holding the
+		// exclusive lock, so any found here belong to a previously crashed writer.
+		if strings.HasPrefix(name, ".write-") || strings.HasPrefix(name, ".backup-") {
+			if err := os.RemoveAll(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			continue
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return err
+		}
+		if now.Sub(info.ModTime()) >= staleTmpMaxAge {
+			if err := os.RemoveAll(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func (s *Store) backupExistingMP3(mp3Dest string) (string, error) {
+	if _, err := os.Stat(mp3Dest); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+
+	tmp, err := os.CreateTemp(s.tmpDir(), ".backup-*")
+	if err != nil {
+		return "", err
+	}
+	backupPath := tmp.Name()
+	_ = tmp.Close()
+	if err := os.Remove(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+
+	if err := os.Link(mp3Dest, backupPath); err != nil {
+		return "", err
+	}
+	return backupPath, nil
 }
 
 func (s *Store) withLock(fn func() error) error {
@@ -429,6 +494,11 @@ func newEmptyState() stateFile {
 }
 
 func (s *Store) writeStateLocked(st stateFile) error {
+	if s.beforeWriteState != nil {
+		if err := s.beforeWriteState(); err != nil {
+			return err
+		}
+	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal state.json: %w", err)

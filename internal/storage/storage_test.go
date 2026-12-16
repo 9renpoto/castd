@@ -58,12 +58,16 @@ func TestOpenInitializesLayoutCleansTmpAndGeneratesFeed(t *testing.T) {
 	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
+	now := time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)
 	orphan := filepath.Join(tmpDir, "orphan-upload.tmp")
 	if err := os.WriteFile(orphan, []byte("leftover"), 0o600); err != nil {
 		t.Fatalf("WriteFile(orphan) error = %v", err)
 	}
+	staleTime := now.Add(-2 * time.Hour)
+	if err := os.Chtimes(orphan, staleTime, staleTime); err != nil {
+		t.Fatalf("Chtimes(orphan) error = %v", err)
+	}
 
-	now := time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)
 	store, err := OpenWithClock(testConfig(dataDir), func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("OpenWithClock() error = %v", err)
@@ -426,5 +430,112 @@ func TestConcurrentUpsertsAndDeletes(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("expected empty .castd/tmp after operations, found %d entries", len(entries))
+	}
+}
+
+func TestOpenPreservesFreshUploadsAndCleansStaleTmp(t *testing.T) {
+	t.Parallel()
+
+	dataDir := t.TempDir()
+	tmpDir := filepath.Join(dataDir, ".castd", "tmp")
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+
+	now := time.Date(2026, 12, 16, 4, 0, 0, 0, time.UTC)
+	createWithAge := func(name string, age time.Duration) string {
+		p := filepath.Join(tmpDir, name)
+		if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
+			t.Fatalf("WriteFile(%s) error = %v", name, err)
+		}
+		ts := now.Add(-age)
+		if err := os.Chtimes(p, ts, ts); err != nil {
+			t.Fatalf("Chtimes(%s) error = %v", name, err)
+		}
+		return p
+	}
+
+	freshUpload := createWithAge("upload-live.mp3", 5*time.Minute)
+	staleUpload := createWithAge("upload-stale.mp3", 2*time.Hour)
+	writeLeftover := createWithAge(".write-leftover", time.Minute)
+	backupLeftover := createWithAge(".backup-leftover", time.Minute)
+
+	if _, err := OpenWithClock(testConfig(dataDir), func() time.Time { return now }); err != nil {
+		t.Fatalf("OpenWithClock() error = %v", err)
+	}
+
+	if _, err := os.Stat(freshUpload); err != nil {
+		t.Fatalf("expected fresh active upload %s to be preserved: %v", freshUpload, err)
+	}
+	for _, removed := range []string{staleUpload, writeLeftover, backupLeftover} {
+		if _, err := os.Stat(removed); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected %s to be removed on startup, got err=%v", removed, err)
+		}
+	}
+}
+
+func TestUpsertOverwriteRestoresPreviousMP3OnStateWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	dataDir := t.TempDir()
+	store, err := OpenWithClock(testConfig(dataDir), func() time.Time {
+		return time.Date(2026, 12, 16, 5, 0, 0, 0, time.UTC)
+	})
+	if err != nil {
+		t.Fatalf("OpenWithClock() error = %v", err)
+	}
+
+	pub1 := time.Date(2026, 12, 15, 5, 0, 0, 0, time.UTC)
+	staged1 := stageMP3(t, store, []byte("mp3-v1-original"))
+	if _, _, err := store.Upsert(UpsertInput{
+		ID:              "ep-001",
+		Title:           "Original Title",
+		PublishedAt:     &pub1,
+		DurationSeconds: 100,
+		SizeBytes:       int64(len("mp3-v1-original")),
+		StagedAudioPath: staged1,
+	}); err != nil {
+		t.Fatalf("initial Upsert() error = %v", err)
+	}
+
+	store.beforeWriteState = func() error {
+		return errors.New("simulated disk full")
+	}
+
+	staged2 := stageMP3(t, store, []byte("mp3-v2-failed"))
+	if _, _, err := store.Upsert(UpsertInput{
+		ID:              "ep-001",
+		Title:           "Updated Title",
+		DurationSeconds: 200,
+		SizeBytes:       int64(len("mp3-v2-failed")),
+		StagedAudioPath: staged2,
+	}); err == nil {
+		t.Fatal("expected overwrite Upsert() to fail when beforeWriteState returns error")
+	}
+
+	gotBytes, err := os.ReadFile(filepath.Join(dataDir, "episodes", "ep-001.mp3"))
+	if err != nil {
+		t.Fatalf("ReadFile(mp3) error = %v", err)
+	}
+	if !bytes.Equal(gotBytes, []byte("mp3-v1-original")) {
+		t.Fatalf("mp3 content = %q, want %q", string(gotBytes), "mp3-v1-original")
+	}
+
+	gotEp, err := store.Get("ep-001")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if gotEp.Title != "Original Title" || gotEp.SizeBytes != int64(len("mp3-v1-original")) {
+		t.Fatalf("Get() = %+v, want original metadata", gotEp)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dataDir, ".castd", "tmp"))
+	if err != nil {
+		t.Fatalf("ReadDir(tmp) error = %v", err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".backup-") {
+			t.Fatalf("unexpected leftover backup file %s", entry.Name())
+		}
 	}
 }
