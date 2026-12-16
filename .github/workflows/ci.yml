@@ -146,5 +146,23 @@ jobs:
           tags: castd:smoke
           build-args: VERSION=smoke
 
+      - name: Verify container --version
+        run: |
+          version_output=$(docker run --rm \
+            --read-only \
+            --user 65532:65532 \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges \
+            castd:smoke --version)
+          echo "$version_output"
+          case "$version_output" in
+            "castd "*) ;;
+            *) echo "unexpected --version output: $version_output" >&2; exit 1 ;;
+          esac
+
       - name: Run container smoke test
-        run: ./scripts/container-smoke-test.sh castd:smoke
+        run: docker compose -f test/smoke/compose.yaml up --abort-on-container-exit --exit-code-from smoke
+
+      - name: Clean up container smoke test
+        if: always()
+        run: docker compose -f test/smoke/compose.yaml down -v

@@ -3,7 +3,7 @@
 coverage
 public
 docs
-scripts
+test
 README.md
 AGENTS.md
 CHANGELOG.md
