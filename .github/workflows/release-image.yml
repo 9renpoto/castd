@@ -50,11 +50,11 @@ jobs:
           esac
 
       - name: Run container smoke test
-        run: docker compose -f test/smoke/compose.yaml up --abort-on-container-exit --exit-code-from smoke
+        run: docker compose --profile smoke up --no-build --abort-on-container-exit --exit-code-from smoke
 
       - name: Clean up container smoke test
         if: always()
-        run: docker compose -f test/smoke/compose.yaml down -v
+        run: docker compose --profile smoke down -v
 
   build-and-push:
     name: Build & Push OCI Image
