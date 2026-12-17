@@ -7,16 +7,14 @@
 
 `castd` accepts an MP3 file and its metadata over HTTP, validates the audio and measures its duration in pure Go, and atomically writes `episodes/{id}.mp3` and a podcast-ready `feed.xml` into a data directory. It has no web UI and no dependency on how the audio was produced. A separate read-only web server such as Nginx or Caddy serves the files to podcast clients.
 
-> [!WARNING]
-> **Status: under development.** The configuration loader, MP3 validator and RSS generator are implemented. The storage layer, HTTP API, container image, OpenAPI documentation and Nginx example are still pending. Progress is tracked in [#4](https://github.com/9renpoto/castd/issues/4) and its sub-issues ([#9](https://github.com/9renpoto/castd/issues/9)–[#12](https://github.com/9renpoto/castd/issues/12)). Running `castd` without flags does not start a server yet.
-
 ## Table of Contents
 
 - [Background](#background)
 - [Install](#install)
 - [Usage](#usage)
+  - [Docker Compose](#docker-compose)
   - [Configuration](#configuration)
-  - [Planned HTTP API](#planned-http-api)
+  - [HTTP API](#http-api)
   - [Serving the feed](#serving-the-feed)
 - [Security](#security)
 - [Contributing](#contributing)
@@ -37,7 +35,19 @@ Out of scope for Phase 1: a management web UI, automatic removal of old episodes
 
 ## Install
 
-No release or container image is published yet. Build from source with Go (see [go.mod](go.mod) for the required version):
+### Container image
+
+Multi-architecture (`linux/amd64`, `linux/arm64`) OCI images are built for `ghcr.io/9renpoto/castd` on SemVer tags (`vX.Y.Z`, `vX.Y`, `vX`, `latest`) with Buildx SBOM and build provenance attestations (`actions/attest-build-provenance`).
+
+To build the hardened distroless image locally from source:
+
+```sh
+docker build -t castd:local .
+```
+
+### From source with Go
+
+Build from source with Go (see [go.mod](go.mod) for the required version):
 
 ```sh
 go install github.com/9renpoto/castd/cmd/castd@latest
@@ -51,12 +61,33 @@ cd castd
 go build -o castd ./cmd/castd
 ```
 
-A multi-architecture (`linux/amd64`, `linux/arm64`) OCI image at `ghcr.io/9renpoto/castd` is planned in [#11](https://github.com/9renpoto/castd/issues/11).
-
 ## Usage
+
+Run the daemon with the required environment variables (see [Configuration](#configuration)):
+
+```sh
+castd
+```
+
+Print the version and exit:
 
 ```sh
 castd --version
+```
+
+### Docker Compose
+
+Start `castd` (`http://127.0.0.1:8080`, running with `read_only: true`, UID/GID `65532:65532`, `cap_drop: [ALL]`, and `no-new-privileges:true`) paired with a read-only Nginx static server (`http://127.0.0.1:8081`) via [compose.yaml](compose.yaml) and [test/smoke/nginx.conf](test/smoke/nginx.conf):
+
+```sh
+docker compose up --build
+```
+
+Run the automated end-to-end smoke test suite (Hurl):
+
+```sh
+docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+docker compose --profile smoke down -v
 ```
 
 ### Configuration
@@ -80,37 +111,44 @@ castd --version
 | `CASTD_PODCAST_IMAGE_URL` | no | | Cover image for `<itunes:image>`. |
 | `CASTD_PODCAST_EXPLICIT` | no | `false` | `<itunes:explicit>` for the channel. |
 
-### Planned HTTP API
+### HTTP API
 
-> [!NOTE]
-> Not implemented yet ([#10](https://github.com/9renpoto/castd/issues/10)). The contract below is the Phase 1 design.
+| Method and path | Auth | Status | Purpose |
+| --- | --- | --- | --- |
+| `GET /healthz` | no | `200` (`{"status":"ok"}`) / `503` | Health check. |
+| `PUT /api/episodes/{id}` | Bearer | `201` (created) / `200` (updated) | Create or idempotently replace an episode (`multipart/form-data`). |
+| `GET /api/episodes` | Bearer | `200` | List episodes. |
+| `GET /api/episodes/{id}` | Bearer | `200` / `404` | Show one episode. |
+| `DELETE /api/episodes/{id}` | Bearer | `204` / `404` | Delete an episode. |
 
-| Method and path | Auth | Purpose |
-| --- | --- | --- |
-| `GET /healthz` | no | Health check. |
-| `PUT /api/episodes/{id}` | Bearer | Create or idempotently replace an episode (`multipart/form-data`). |
-| `GET /api/episodes` | Bearer | List episodes. |
-| `GET /api/episodes/{id}` | Bearer | Show one episode. |
-| `DELETE /api/episodes/{id}` | Bearer | Delete an episode. |
+- Episode `{id}` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` without `..`.
+- `PUT /api/episodes/{id}` multipart fields: `audio` (required MP3 file), `title` (required, up to 500 characters), `description` (optional, up to 16,384 characters), `published_at` (optional RFC 3339 timestamp), `link` (optional `http(s)` URL up to 2,048 characters), and `explicit` (optional `true` or `false`).
+- Errors return a JSON envelope: `{"error":{"code":"...","message":"..."}}`.
 
 ```sh
-curl -X PUT "http://localhost:8080/api/episodes/ep-2026-12-15" \
+curl -X PUT "http://127.0.0.1:8080/api/episodes/ep-2026-12-15" \
   -H "Authorization: Bearer $CASTD_API_TOKEN" \
   -F "audio=@episode.mp3;type=audio/mpeg" \
   -F "title=Daily Briefing" \
   -F "description=Summary of today's notes." \
   -F "published_at=2026-12-15T05:00:00Z"
+
+curl -H "Authorization: Bearer $CASTD_API_TOKEN" \
+  "http://127.0.0.1:8080/api/episodes/ep-2026-12-15"
+
+curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
+  "http://127.0.0.1:8080/api/episodes/ep-2026-12-15"
 ```
 
 ### Serving the feed
 
-Mount the data directory read-only into a static web server, add HTTP Basic authentication and Byte-Range support for your podcast client, and deny every path that starts with a dot so `.castd/` is never exposed. A reference Nginx setup is planned in [#12](https://github.com/9renpoto/castd/issues/12).
+Mount the data directory read-only into a static web server, deny every path that starts with a dot so `.castd/` is never exposed, and enable Byte-Range responses for podcast clients. See [compose.yaml](compose.yaml) and [test/smoke/nginx.conf](test/smoke/nginx.conf) for a minimal read-only Nginx setup (`location ~ /\. { deny all; }` and Byte-Range support). In production deployments, add TLS termination and HTTP Basic authentication in front of the static server.
 
 ## Security
 
 - The management API requires a Bearer token. `castd` refuses to start without one unless `CASTD_ALLOW_UNAUTHENTICATED=true` is set.
 - `.castd/` holds internal state and staging files. Never serve it publicly.
-- Design target: run as a non-root user with a read-only root filesystem and only the data directory writable.
+- Container runtime: built on `gcr.io/distroless/static-debian12:nonroot` running as UID/GID `65532:65532`, supporting `readOnlyRootFilesystem: true`, `cap_drop: [ALL]`, `no-new-privileges`, and only `CASTD_DATA_DIR` writable.
 
 ## Contributing
 
@@ -123,6 +161,7 @@ Issues and pull requests are welcome.
   gofmt -s -l .
   go vet ./...
   go test -race ./...
+  docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
 - The coverage badge is generated by octocov in CI and published to GitHub Pages at `https://9renpoto.github.io/castd/coverage.svg`. In the repository settings, set **Pages → Source** to **GitHub Actions**.
@@ -143,16 +182,14 @@ Issues and pull requests are welcome.
 
 `castd` は HTTP で MP3 ファイルとメタデータを受け取り、音声の検証と再生時間の計測を純粋 Go で行い、`episodes/{id}.mp3` とポッドキャスト用 `feed.xml` をデータディレクトリへ原子的に書き出します。管理 Web UI はなく、音声の生成方法にも依存しません。クライアントへの配信は Nginx や Caddy などの読み取り専用 Web サーバーが担います。
 
-> [!WARNING]
-> **ステータス: 開発中。** 設定ローダー、MP3 バリデーター、RSS ジェネレーターは実装済みです。ストレージ層、HTTP API、コンテナイメージ、OpenAPI ドキュメント、Nginx 例は未実装です。進捗は [#4](https://github.com/9renpoto/castd/issues/4) と配下の Sub-issues（[#9](https://github.com/9renpoto/castd/issues/9)〜[#12](https://github.com/9renpoto/castd/issues/12)）で管理しています。フラグなしで `castd` を実行しても、まだサーバーは起動しません。
-
 ## 目次
 
 - [背景](#背景)
 - [インストール](#インストール)
 - [使い方](#使い方)
+  - [Docker Compose での動作確認](#docker-compose-での動作確認)
   - [設定](#設定)
-  - [予定している HTTP API](#予定している-http-api)
+  - [HTTP API](#http-api-1)
   - [フィードの配信](#フィードの配信)
 - [セキュリティ](#セキュリティ)
 - [コントリビュート](#コントリビュート)
@@ -173,7 +210,19 @@ Phase 1 の対象外: 管理 Web UI、古いエピソードの自動削除、複
 
 ## インストール
 
-リリースやコンテナイメージはまだ公開されていません。Go でソースからビルドしてください（必要なバージョンは [go.mod](go.mod) を参照）。
+### コンテナイメージ
+
+マルチアーキテクチャ（`linux/amd64`、`linux/arm64`）の OCI イメージは、SemVer タグ（`vX.Y.Z`、`vX.Y`、`vX`、`latest`）を契機に Buildx SBOM およびビルドプロヴェナンス Attestation（`actions/attest-build-provenance`）付きで `ghcr.io/9renpoto/castd` 向けにビルド・公開されます。
+
+ソースから堅牢化 distroless イメージをローカルビルドするには次を実行します:
+
+```sh
+docker build -t castd:local .
+```
+
+### Go でソースからビルド
+
+Go でソースからビルドします（必要なバージョンは [go.mod](go.mod) を参照）。
 
 ```sh
 go install github.com/9renpoto/castd/cmd/castd@latest
@@ -187,12 +236,33 @@ cd castd
 go build -o castd ./cmd/castd
 ```
 
-マルチアーキテクチャ（`linux/amd64`、`linux/arm64`）の OCI イメージ `ghcr.io/9renpoto/castd` は [#11](https://github.com/9renpoto/castd/issues/11) で計画中です。
-
 ## 使い方
+
+必須の環境変数（[設定](#設定)を参照）を指定してデーモンを起動します:
+
+```sh
+castd
+```
+
+バージョンを表示して終了します:
 
 ```sh
 castd --version
+```
+
+### Docker Compose での動作確認
+
+[compose.yaml](compose.yaml) と [test/smoke/nginx.conf](test/smoke/nginx.conf) を使い、`castd`（`http://127.0.0.1:8080`、`read_only: true`、UID/GID `65532:65532`、`cap_drop: [ALL]`、`no-new-privileges:true`）と読み取り専用 Nginx 静的配信サーバー（`http://127.0.0.1:8081`）を起動できます:
+
+```sh
+docker compose up --build
+```
+
+Hurl による自動エンドツーエンドスモークテストを実行するには次を使います:
+
+```sh
+docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+docker compose --profile smoke down -v
 ```
 
 ### 設定
@@ -216,37 +286,44 @@ castd --version
 | `CASTD_PODCAST_IMAGE_URL` | いいえ | | `<itunes:image>` 用のカバー画像。 |
 | `CASTD_PODCAST_EXPLICIT` | いいえ | `false` | チャンネルの `<itunes:explicit>`。 |
 
-### 予定している HTTP API
+### HTTP API
 
-> [!NOTE]
-> 未実装です（[#10](https://github.com/9renpoto/castd/issues/10)）。以下は Phase 1 の設計上の仕様です。
+| メソッドとパス | 認証 | ステータス | 目的 |
+| --- | --- | --- | --- |
+| `GET /healthz` | なし | `200`（`{"status":"ok"}`）/ `503` | ヘルスチェック。 |
+| `PUT /api/episodes/{id}` | Bearer | `201`（作成）/ `200`（更新） | エピソードの作成、または冪等な置換（`multipart/form-data`）。 |
+| `GET /api/episodes` | Bearer | `200` | エピソード一覧。 |
+| `GET /api/episodes/{id}` | Bearer | `200` / `404` | エピソード 1 件の取得。 |
+| `DELETE /api/episodes/{id}` | Bearer | `204` / `404` | エピソードの削除。 |
 
-| メソッドとパス | 認証 | 目的 |
-| --- | --- | --- |
-| `GET /healthz` | なし | ヘルスチェック。 |
-| `PUT /api/episodes/{id}` | Bearer | エピソードの作成、または冪等な置換（`multipart/form-data`）。 |
-| `GET /api/episodes` | Bearer | エピソード一覧。 |
-| `GET /api/episodes/{id}` | Bearer | エピソード 1 件の取得。 |
-| `DELETE /api/episodes/{id}` | Bearer | エピソードの削除。 |
+- エピソード `{id}` は `..` を含まず `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` に一致する必要があります。
+- `PUT /api/episodes/{id}` の multipart フィールド: `audio`（必須 MP3 ファイル）、`title`（必須・500 文字以内）、`description`（任意・16,384 文字以内）、`published_at`（任意・RFC 3339 タイムスタンプ）、`link`（任意・2,048 文字以内の `http(s)` URL）、`explicit`（任意・`true` または `false`）。
+- エラー時は統一された JSON 形式 `{"error":{"code":"...","message":"..."}}` を返します。
 
 ```sh
-curl -X PUT "http://localhost:8080/api/episodes/ep-2026-12-15" \
+curl -X PUT "http://127.0.0.1:8080/api/episodes/ep-2026-12-15" \
   -H "Authorization: Bearer $CASTD_API_TOKEN" \
   -F "audio=@episode.mp3;type=audio/mpeg" \
   -F "title=Daily Briefing" \
   -F "description=Summary of today's notes." \
   -F "published_at=2026-12-15T05:00:00Z"
+
+curl -H "Authorization: Bearer $CASTD_API_TOKEN" \
+  "http://127.0.0.1:8080/api/episodes/ep-2026-12-15"
+
+curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
+  "http://127.0.0.1:8080/api/episodes/ep-2026-12-15"
 ```
 
 ### フィードの配信
 
-データディレクトリを読み取り専用で静的 Web サーバーにマウントし、ポッドキャストクライアント向けに HTTP Basic 認証と Byte-Range 対応を追加してください。`.castd/` が公開されないよう、ドットで始まるパスはすべて拒否します。参考の Nginx 設定は [#12](https://github.com/9renpoto/castd/issues/12) で計画中です。
+データディレクトリを読み取り専用で静的 Web サーバーにマウントし、`.castd/` が公開されないようドットで始まるパスをすべて拒否したうえで、ポッドキャストクライアント向けに Byte-Range 配信を有効にしてください。最小構成の読み取り専用 Nginx 設定例（`location ~ /\. { deny all; }` および Byte-Range 対応）は [compose.yaml](compose.yaml) と [test/smoke/nginx.conf](test/smoke/nginx.conf) を参照してください。本番運用では、静的サーバーの前段で TLS 終端および HTTP Basic 認証も組み合わせてください。
 
 ## セキュリティ
 
 - 管理 API は Bearer トークンを必要とします。`CASTD_ALLOW_UNAUTHENTICATED=true` を設定しない限り、トークンなしでは起動しません。
 - `.castd/` には内部状態とステージングファイルが入ります。公開しないでください。
-- 設計目標: 非 root ユーザーで、ルートファイルシステムを読み取り専用にし、データディレクトリだけを書き込み可能にして実行します。
+- コンテナ実行環境: `gcr.io/distroless/static-debian12:nonroot` 上で UID/GID `65532:65532` として動作し、`readOnlyRootFilesystem: true`、`cap_drop: [ALL]`、`no-new-privileges`、および `CASTD_DATA_DIR` のみ書き込み可能な構成に対応しています。
 
 ## コントリビュート
 
@@ -259,6 +336,7 @@ Issue と Pull Request を歓迎します。
   gofmt -s -l .
   go vet ./...
   go test -race ./...
+  docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
 - カバレッジバッジは CI の octocov が生成し、GitHub Pages の `https://9renpoto.github.io/castd/coverage.svg` に公開されます。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
