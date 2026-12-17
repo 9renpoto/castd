@@ -123,7 +123,7 @@ docker compose --profile smoke down -v
 
 - Episode `{id}` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` without `..`.
 - `PUT /api/episodes/{id}` multipart fields: `audio` (required MP3 file), `title` (required, up to 500 characters), `description` (optional, up to 16,384 characters), `published_at` (optional RFC 3339 timestamp), `link` (optional `http(s)` URL up to 2,048 characters), and `explicit` (optional `true` or `false`).
-- Errors return a JSON envelope: `{"error":{"code":"...","message":"..."}}`.
+- Authentication failures under `/api/` and errors from the listed endpoints return a JSON envelope: `{"error":{"code":"...","message":"..."}}`. Unmatched routes or methods fall through to Go's `http.ServeMux` plain-text `404`/`405` responses.
 
 ```sh
 curl -X PUT "http://127.0.0.1:8080/api/episodes/ep-2026-12-15" \
@@ -298,7 +298,7 @@ docker compose --profile smoke down -v
 
 - エピソード `{id}` は `..` を含まず `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` に一致する必要があります。
 - `PUT /api/episodes/{id}` の multipart フィールド: `audio`（必須 MP3 ファイル）、`title`（必須・500 文字以内）、`description`（任意・16,384 文字以内）、`published_at`（任意・RFC 3339 タイムスタンプ）、`link`（任意・2,048 文字以内の `http(s)` URL）、`explicit`（任意・`true` または `false`）。
-- エラー時は統一された JSON 形式 `{"error":{"code":"...","message":"..."}}` を返します。
+- `/api/` 配下の認証失敗および上記エンドポイントのハンドラーエラーは JSON 形式 `{"error":{"code":"...","message":"..."}}` を返します。未登録のパスや未許可メソッドは Go の `http.ServeMux` によるプレーンテキストの `404` / `405` 応答になります。
 
 ```sh
 curl -X PUT "http://127.0.0.1:8080/api/episodes/ep-2026-12-15" \
