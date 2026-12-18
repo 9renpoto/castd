@@ -72,6 +72,8 @@ func (e *APIError) GetHeaders() http.Header {
 }
 
 func init() {
+	// Huma exposes NewError as a package variable. Replacing it keeps runtime
+	// errors and the generated OpenAPI error schema on the same envelope.
 	huma.DefaultArrayNullable = false
 	huma.NewError = newAPIError
 	huma.NewErrorWithContext = func(_ huma.Context, status int, msg string, errs ...error) huma.StatusError {
