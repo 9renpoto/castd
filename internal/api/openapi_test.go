@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -27,5 +28,22 @@ func TestDocumentIncludesPhase1Contract(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("generated document does not contain %q", want)
 		}
+	}
+}
+
+func TestDocumentIsDeterministic(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.Config{MaxUploadBytes: config.DefaultMaxUploadBytes}
+	first, err := Document(cfg)
+	if err != nil {
+		t.Fatalf("Document() error = %v", err)
+	}
+	second, err := Document(cfg)
+	if err != nil {
+		t.Fatalf("Document() error = %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("Document() output is not deterministic")
 	}
 }
