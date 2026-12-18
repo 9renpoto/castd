@@ -26,7 +26,7 @@
 Private podcast feeds are usually hand-built or tied to a hosting service. `castd` does one job: turn "an MP3 plus metadata" into a standards-compliant private feed, and stay out of everything else.
 
 - **Audio-source agnostic.** Recordings, text-to-speech and automation pipelines all look the same to `castd`.
-- **Pure Go, standard library first.** MP3 validation and `<itunes:duration>` are computed without `ffprobe` ([ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)).
+- **Pure Go, standard library first.** MP3 validation and `<itunes:duration>` are computed without `ffprobe` ([ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)). The management API uses [Huma](https://huma.rocks/) as its only third-party dependency so the OpenAPI 3.1 document is generated from the handlers ([ADR 0004](docs/adr/0004-huma-generated-openapi.md)).
 - **Safe for a read-only static server.** Every file is written to a staging area on the same filesystem and moved into place with an atomic rename, so a reader never sees a partial file ([ADR 0002](docs/adr/0002-single-json-state-and-atomic-staging.md)).
 - **API only.** TLS, HTTP Basic authentication and Byte-Range delivery belong to the front web server ([ADR 0003](docs/adr/0003-management-api-and-static-server-separation.md)).
 
@@ -143,7 +143,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API reference
 
-The OpenAPI 3.1 specification is [`docs/openapi.yaml`](docs/openapi.yaml). CI validates it with Redocly and publishes the generated static documentation to GitHub Pages alongside the coverage badge:
+The OpenAPI 3.1 specification is generated from the Huma operation definitions with `go generate ./internal/api` and committed as [`docs/openapi.yaml`](docs/openapi.yaml). CI regenerates it, fails if the committed file drifts, validates it with Redocly, and publishes the static documentation to GitHub Pages alongside the coverage badge:
 
 - Rendered documentation: <https://9renpoto.github.io/castd/>
 - Raw specification: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -158,6 +158,7 @@ Mount the data directory read-only into a static web server, deny every path tha
 
 - The management API requires a Bearer token. `castd` refuses to start without one unless `CASTD_ALLOW_UNAUTHENTICATED=true` is set.
 - `.castd/` holds internal state and staging files. Never serve it publicly.
+- Multipart uploads are spooled to `CASTD_DATA_DIR/.castd/tmp` (the daemon sets `TMPDIR` there), so the root filesystem can stay read-only.
 - Container runtime: built on `gcr.io/distroless/static-debian12:nonroot` running as UID/GID `65532:65532`, supporting `readOnlyRootFilesystem: true`, `cap_drop: [ALL]`, `no-new-privileges`, and only `CASTD_DATA_DIR` writable.
 
 ## Contributing
@@ -171,11 +172,12 @@ Issues and pull requests are welcome.
   gofmt -s -l .
   go vet ./...
   go test -race ./...
+  go generate ./internal/api
   npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
+- CI verifies that `docs/openapi.yaml` is up to date, publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
 
 ## License
 
@@ -212,7 +214,7 @@ Issues and pull requests are welcome.
 プライベートなポッドキャストフィードは、手作業で作るか配信サービスに依存するのが一般的です。`castd` は「MP3 とメタデータ」から標準準拠のプライベートフィードを作る、という 1 つの仕事だけを行います。
 
 - **音声の生成元に依存しません。** 録音、音声合成、自動化パイプラインのどれでも、`castd` からは同じに見えます。
-- **純粋 Go・標準ライブラリ中心。** MP3 の検証と `<itunes:duration>` は `ffprobe` なしで計算します（[ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)）。
+- **純粋 Go・標準ライブラリ中心。** MP3 の検証と `<itunes:duration>` は `ffprobe` なしで計算します（[ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)）。管理 API は唯一のサードパーティ依存である [Huma](https://huma.rocks/) を使い、OpenAPI 3.1 ドキュメントをハンドラから生成します（[ADR 0004](docs/adr/0004-huma-generated-openapi.md)）。
 - **読み取り専用の静的サーバーと安全に併用できます。** すべてのファイルを同一ファイルシステム上のステージング領域に書いてから原子的にリネームするため、読み取り側が書きかけのファイルを見ることはありません（[ADR 0002](docs/adr/0002-single-json-state-and-atomic-staging.md)）。
 - **API 専用です。** TLS、HTTP Basic 認証、Byte-Range 配信は前段の Web サーバーの責務です（[ADR 0003](docs/adr/0003-management-api-and-static-server-separation.md)）。
 
@@ -329,7 +331,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API リファレンス
 
-OpenAPI 3.1 仕様は [`docs/openapi.yaml`](docs/openapi.yaml) です。CI が Redocly で検証し、生成した静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
+OpenAPI 3.1 仕様は Huma のオペレーション定義から `go generate ./internal/api` で生成し、[`docs/openapi.yaml`](docs/openapi.yaml) としてコミットします。CI は再生成して差分があれば失敗し、Redocly で検証したうえで、生成した静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
 
 - レンダリング済みドキュメント: <https://9renpoto.github.io/castd/>
 - 生の仕様: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -344,6 +346,7 @@ OpenAPI 3.1 仕様は [`docs/openapi.yaml`](docs/openapi.yaml) です。CI が R
 
 - 管理 API は Bearer トークンを必要とします。`CASTD_ALLOW_UNAUTHENTICATED=true` を設定しない限り、トークンなしでは起動しません。
 - `.castd/` には内部状態とステージングファイルが入ります。公開しないでください。
+- multipart アップロードは `CASTD_DATA_DIR/.castd/tmp` に一時保存されます（デーモンが `TMPDIR` をそこへ設定します）。これによりルートファイルシステムを読み取り専用のまま運用できます。
 - コンテナ実行環境: `gcr.io/distroless/static-debian12:nonroot` 上で UID/GID `65532:65532` として動作し、`readOnlyRootFilesystem: true`、`cap_drop: [ALL]`、`no-new-privileges`、および `CASTD_DATA_DIR` のみ書き込み可能な構成に対応しています。
 
 ## コントリビュート
@@ -357,11 +360,12 @@ Issue と Pull Request を歓迎します。
   gofmt -s -l .
   go vet ./...
   go test -race ./...
+  go generate ./internal/api
   npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI はカバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
+- CI は `docs/openapi.yaml` が最新であることを検証し、カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
 
 ## ライセンス
 

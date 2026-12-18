@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +78,7 @@ func TestRunInvalidConfigFailsWithoutSecretLeak(t *testing.T) {
 
 func TestRunServerLifecycleAndGracefulShutdown(t *testing.T) {
 	dataDir := t.TempDir()
+	originalTmp, hadTmp := os.LookupEnv("TMPDIR")
 	t.Setenv("CASTD_PUBLIC_BASE_URL", "https://podcast.example.com")
 	t.Setenv("CASTD_PODCAST_TITLE", "Daemon Test")
 	t.Setenv("CASTD_PODCAST_DESCRIPTION", "Daemon test description")
@@ -101,6 +104,10 @@ func TestRunServerLifecycleAndGracefulShutdown(t *testing.T) {
 	case listenAddr = <-addrCh:
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for server to listen")
+	}
+
+	if got, want := os.Getenv("TMPDIR"), filepath.Join(dataDir, ".castd", "tmp"); got != want {
+		t.Fatalf("TMPDIR = %q, want %q", got, want)
 	}
 
 	client := &http.Client{Transport: &http.Transport{}}
@@ -145,6 +152,14 @@ func TestRunServerLifecycleAndGracefulShutdown(t *testing.T) {
 
 	if strings.Contains(stderr.String(), "daemon-secret-token") {
 		t.Fatalf("logs leaked API token: %s", stderr.String())
+	}
+
+	if hadTmp {
+		if got := os.Getenv("TMPDIR"); got != originalTmp {
+			t.Fatalf("TMPDIR after shutdown = %q, want %q", got, originalTmp)
+		}
+	} else if _, ok := os.LookupEnv("TMPDIR"); ok {
+		t.Fatal("TMPDIR was not restored after shutdown")
 	}
 }
 

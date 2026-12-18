@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -56,6 +57,23 @@ func runWithReady(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		logger.Error("invalid configuration", slog.String("error", err.Error()))
 		return 1
 	}
+
+	// Huma spools multipart uploads to os.TempDir(). Keep those files inside the
+	// writable data directory so the container can keep a read-only root
+	// filesystem.
+	tmpDir := filepath.Join(cfg.DataDir, ".castd", "tmp")
+	previousTmp, hadTmp := os.LookupEnv("TMPDIR")
+	if err := os.Setenv("TMPDIR", tmpDir); err != nil {
+		logger.Error("failed to configure temporary directory", slog.String("error", err.Error()))
+		return 1
+	}
+	defer func() {
+		if hadTmp {
+			_ = os.Setenv("TMPDIR", previousTmp)
+			return
+		}
+		_ = os.Unsetenv("TMPDIR")
+	}()
 
 	store, err := storage.Open(cfg)
 	if err != nil {

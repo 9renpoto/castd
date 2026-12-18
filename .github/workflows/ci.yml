@@ -45,6 +45,11 @@ jobs:
             --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
             .github/scripts/*.test.js
 
+      - name: Verify generated OpenAPI specification
+        run: |
+          go generate ./internal/api
+          git diff --exit-code docs/openapi.yaml
+
       - name: Validate OpenAPI specification
         run: npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
 
