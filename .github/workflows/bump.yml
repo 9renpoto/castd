@@ -15,80 +15,113 @@ on:
   workflow_call:
     inputs:
       semver:
-        description: The image_name to build for.
+        description: "SemVer bump level (major, minor, or patch)."
         required: true
         type: string
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   bump:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: generate new version and save to env variable
+      - name: Determine previous and next version
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        id: github_releases
-        with:
-          result-encoding: string
-          script: |
-            const release = await github.rest.repos.getLatestRelease(
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-              }
-            );
-            return release.data.tag_name;
-
-      - name: semver
-        id: get_version
+        id: version
         env:
           SEMVER: ${{ inputs.semver }}
-          RESULT: ${{ steps.github_releases.outputs.result }}
-        run: echo "NEW_VERSION=$(docker run --rm alpine/semver semver -c -i "$SEMVER" "$RESULT")" >> "$GITHUB_OUTPUT"
+        with:
+          script: |
+            const { bumpSemver } = require(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/bump-version.js`
+            );
+
+            let previousTag = "";
+            try {
+              const release = await github.rest.repos.getLatestRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+              });
+              previousTag = release.data.tag_name;
+            } catch (error) {
+              if (error.status === 404) {
+                core.notice("No existing GitHub Release found; bumping from 0.0.0.");
+              } else {
+                throw error;
+              }
+            }
+
+            const newVersion = bumpSemver(previousTag, process.env.SEMVER);
+            core.setOutput("previous_tag", previousTag);
+            core.setOutput("new_version", newVersion);
 
       - name: Generate release notes
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        id: get_release_note
+        id: release_notes
         env:
-          NEW_VERSION: ${{steps.get_version.outputs.NEW_VERSION}}
-          PREVIOUS_VERSION: ${{ steps.github_releases.outputs.result }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
         with:
           result-encoding: string
           script: |
-            const notes = await github.rest.repos.generateReleaseNotes(
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag_name: `v${process.env.NEW_VERSION}`,
-                previous_tag_name: process.env.PREVIOUS_VERSION,
-              }
+            const { buildReleaseNotesParams } = require(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/bump-version.js`
             );
+
+            const params = buildReleaseNotesParams({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              newVersion: process.env.NEW_VERSION,
+              previousTag: process.env.PREVIOUS_TAG,
+              targetCommitish: "main",
+            });
+            const notes = await github.rest.repos.generateReleaseNotes(params);
             return notes.data.body;
 
-      - run: |
-          printf "## v%s (%s)\n%s\n" "$NEW_VERSION" "$(date '+%Y-%m-%d')" "$RESULT" >> new
+      - name: Update CHANGELOG.md
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          NEW_VERSION: ${{ steps.get_version.outputs.NEW_VERSION }}
-          RESULT: ${{ steps.get_release_note.outputs.result }}
-      - run: cat new ./CHANGELOG.md > temp
-      - run: mv temp ./CHANGELOG.md
-      - run: rm new
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          RELEASE_NOTES: ${{ steps.release_notes.outputs.result }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const { prependChangelog } = require(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/bump-version.js`
+            );
+
+            let existing = "";
+            try {
+              existing = fs.readFileSync("CHANGELOG.md", "utf8");
+            } catch (error) {
+              if (error.code !== "ENOENT") {
+                throw error;
+              }
+            }
+
+            const date = new Date().toISOString().slice(0, 10);
+            const updated = prependChangelog(existing, {
+              newVersion: process.env.NEW_VERSION,
+              date,
+              notes: process.env.RELEASE_NOTES,
+            });
+            fs.writeFileSync("CHANGELOG.md", updated, "utf8");
 
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           base: main
           branch: release
-          commit-message: "bump: v${{ steps.get_version.outputs.NEW_VERSION }}"
-          body: ${{ steps.get_release_note.outputs.result  }}
-          title: "chore: bump v${{ steps.get_version.outputs.NEW_VERSION }}"
+          commit-message: "bump: v${{ steps.version.outputs.new_version }}"
+          body: ${{ steps.release_notes.outputs.result }}
+          title: "chore: bump v${{ steps.version.outputs.new_version }}"
           labels: |
             documentation
           draft: true
-          milestone: "v${{ steps.get_version.outputs.NEW_VERSION }}"
