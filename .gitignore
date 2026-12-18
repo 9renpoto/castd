@@ -1,3 +1,7 @@
 /coverage/
 /public/
 /castd
+
+/examples/nginx/api_token
+/examples/nginx/htpasswd
+/examples/nginx/.env

@@ -45,12 +45,23 @@ jobs:
             --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
             .github/scripts/*.test.js
 
+      - name: Validate OpenAPI specification
+        run: npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+
+      - name: Build static API documentation
+        run: |
+          npx --yes @redocly/cli@2.95.0 build-docs docs/openapi.yaml -o public/index.html
+          cp docs/openapi.yaml public/openapi.yaml
+
       - name: Run Octocov
         uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
 
-      - name: Verify coverage badge
+      - name: Verify Pages artifact inputs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: test -f public/coverage.svg
+        run: |
+          test -f public/coverage.svg
+          test -f public/openapi.yaml
+          test -f public/index.html
 
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -166,3 +177,46 @@ jobs:
       - name: Clean up container smoke test
         if: always()
         run: docker compose --profile smoke down -v
+
+      - name: Verify Nginx example token permissions
+        working-directory: examples/nginx
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker compose down -v >/dev/null 2>&1 || true
+            rm -f .env api_token
+          }
+          trap cleanup EXIT
+
+          cat > .env <<'EOF'
+          CASTD_IMAGE=castd:smoke
+          CASTD_PUBLIC_BASE_URL=https://podcast.example.com
+          CASTD_PODCAST_TITLE=Example Podcast
+          CASTD_PODCAST_DESCRIPTION=Example feed
+          CASTD_PORT=8080
+          STATIC_PORT=8081
+          CASTD_API_TOKEN_FILE=./api_token
+          EOF
+
+          openssl rand -hex 32 > api_token
+          sudo chgrp 65532 api_token
+          chmod 640 api_token
+          test "$(stat -c '%a %g' api_token)" = "640 65532"
+
+          docker compose up -d castd
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            docker compose logs castd
+            exit 1
+          fi
+
+          token=$(cat api_token)
+          test "$(curl -fsS -H "Authorization: Bearer $token" \
+            http://127.0.0.1:8080/api/episodes)" = "[]"

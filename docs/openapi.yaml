@@ -1,0 +1,396 @@
+openapi: 3.1.0
+info:
+  title: castd Management API
+  summary: Create, list, and delete private podcast episodes.
+  description: |
+    Management API for `castd`, a headless daemon that publishes a private
+    podcast RSS feed from uploaded MP3 files.
+
+    The API only accepts and returns metadata; media delivery, TLS, HTTP Basic
+    authentication, and Byte-Range responses belong to a separate read-only
+    static web server that mounts `CASTD_DATA_DIR` (ADR 0003).
+
+    All `/api/` endpoints require a Bearer token configured through
+    `CASTD_API_TOKEN` or `CASTD_API_TOKEN_FILE`. Error responses produced by the
+    API use the envelope `{"error":{"code":"...","message":"..."}}`. Requests
+    that do not match a registered route or method fall through to Go's
+    `http.ServeMux` plain-text `404`/`405` responses.
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: "{scheme}://{host}"
+    description: A running castd daemon.
+    variables:
+      scheme:
+        enum:
+          - http
+          - https
+        default: http
+      host:
+        default: 127.0.0.1:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: Health
+    description: Unauthenticated liveness and readiness checks.
+  - name: Episodes
+    description: Management operations for podcast episodes.
+paths:
+  /healthz:
+    get:
+      tags:
+        - Health
+      operationId: getHealth
+      summary: Report daemon health
+      description: |
+        Returns `200` when the data directory exists and is both readable and
+        writable. Returns `503` when the storage layer is unavailable.
+      security: []
+      responses:
+        "200":
+          description: The data directory is readable and writable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /api/episodes:
+    get:
+      tags:
+        - Episodes
+      operationId: listEpisodes
+      summary: List episodes
+      description: |
+        Returns every episode in the default channel, sorted by
+        `published_at` descending with `id` ascending as the tie-breaker.
+      responses:
+        "200":
+          description: Episodes in the default channel.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Episode"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /api/episodes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EpisodeId"
+    put:
+      tags:
+        - Episodes
+      operationId: putEpisode
+      summary: Create or replace an episode
+      description: |
+        Creates the episode when `{id}` does not exist and replaces it
+        otherwise. Replacing an episode keeps its original `created_at`,
+        updates `updated_at`, and regenerates `feed.xml` atomically.
+
+        The request body must be `multipart/form-data`. Every listed field may
+        appear at most once, and unknown fields are rejected with `400`.
+        `audio` and `title` are required. Omitted optional fields are cleared on
+        replacement, except `published_at`, which defaults to the existing
+        value on update and to the current time on create.
+
+        The `audio` part is validated as MP3 in pure Go; its integer duration in
+        seconds becomes `<itunes:duration>`. The upload limit is
+        `CASTD_MAX_UPLOAD_BYTES` (default 256 MiB).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/EpisodeUpload"
+            encoding:
+              audio:
+                contentType: audio/mpeg
+      responses:
+        "201":
+          description: The episode was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Episode"
+        "200":
+          description: The existing episode was replaced.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Episode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    get:
+      tags:
+        - Episodes
+      operationId: getEpisode
+      summary: Show an episode
+      responses:
+        "200":
+          description: The requested episode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Episode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags:
+        - Episodes
+      operationId: deleteEpisode
+      summary: Delete an episode
+      description: |
+        Removes the episode from the state index, deletes
+        `episodes/{id}.mp3`, and regenerates `feed.xml`.
+      responses:
+        "204":
+          description: The episode was deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        The token from `CASTD_API_TOKEN` or `CASTD_API_TOKEN_FILE`, sent as
+        `Authorization: Bearer <token>`.
+  parameters:
+    EpisodeId:
+      name: id
+      in: path
+      required: true
+      description: |
+        Caller-assigned episode identifier. It must match
+        `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` and must not contain `..`.
+        The same value is used as the RSS `<guid isPermaLink="false">` and the
+        `episodes/{id}.mp3` filename stem.
+      schema:
+        type: string
+        pattern: '^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        minLength: 1
+        maxLength: 128
+        examples:
+          - ep-2026-12-15
+  schemas:
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          const: ok
+      additionalProperties: false
+    Episode:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - published_at
+        - duration_seconds
+        - size_bytes
+        - enclosure_url
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          description: Episode ID.
+          examples:
+            - ep-2026-12-15
+        title:
+          type: string
+          examples:
+            - Daily Briefing
+        description:
+          type: string
+          description: Episode description; may be empty.
+        published_at:
+          type: string
+          format: date-time
+          description: RFC 3339 publication timestamp in UTC.
+        duration_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: MP3 duration in whole seconds, published as `<itunes:duration>`.
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Exact media size in bytes, published as the `<enclosure>` length.
+        enclosure_url:
+          type: string
+          format: uri
+          description: Absolute URL of the MP3 file under `CASTD_PUBLIC_BASE_URL`.
+        link:
+          type: string
+          format: uri
+          description: Optional external `http(s)` link for the episode.
+        explicit:
+          type: boolean
+          description: |
+            Episode-level explicit flag. When omitted, the channel-level
+            `CASTD_PODCAST_EXPLICIT` value applies.
+        created_at:
+          type: string
+          format: date-time
+          description: Timestamp of the first successful upload.
+        updated_at:
+          type: string
+          format: date-time
+          description: Timestamp of the most recent replacement.
+    EpisodeUpload:
+      type: object
+      required:
+        - audio
+        - title
+      additionalProperties: false
+      properties:
+        audio:
+          type: string
+          contentMediaType: audio/mpeg
+          description: |
+            MP3 file. The part must be a valid MP3 stream and must not exceed
+            `CASTD_MAX_UPLOAD_BYTES` (default 256 MiB).
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Non-empty title after trimming surrounding whitespace.
+        description:
+          type: string
+          maxLength: 16384
+          description: Optional episode description.
+        published_at:
+          type: string
+          format: date-time
+          description: |
+            Optional RFC 3339 timestamp. Defaults to the current time on create
+            and to the existing value on replace.
+        link:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: "^https?://"
+          description: Optional external `http(s)` URL.
+        explicit:
+          type: string
+          enum:
+            - "true"
+            - "false"
+          description: Optional episode-level explicit flag as a form field.
+    ErrorEnvelope:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+      additionalProperties: false
+    ErrorBody:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code.
+        message:
+          type: string
+          description: Human-readable error detail.
+      additionalProperties: false
+  responses:
+    BadRequest:
+      description: |
+        The request is invalid. Error codes include `invalid_episode_id`,
+        `invalid_multipart`, `invalid_field`, `duplicate_field`,
+        `unknown_field`, `field_too_large`, `invalid_title`,
+        `invalid_description`, `invalid_published_at`, `invalid_link`,
+        `invalid_explicit`, `missing_title`, and `missing_audio`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unauthorized:
+      description: |
+        The Bearer token is missing or does not match. The response includes
+        `WWW-Authenticate: Bearer`.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: The episode does not exist (`not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    PayloadTooLarge:
+      description: The upload exceeds the configured size limit (`payload_too_large`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    UnsupportedMediaType:
+      description: |
+        `Content-Type` is not `multipart/form-data` with a boundary
+        (`unsupported_media_type`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    UnprocessableEntity:
+      description: |
+        The uploaded audio is not a valid MP3 stream (`invalid_mp3`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InternalServerError:
+      description: The daemon failed to process the request (`internal_error`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    StorageUnavailable:
+      description: The data directory is not accessible (`storage_unavailable`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
