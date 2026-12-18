@@ -6,7 +6,7 @@ Status: proposed
 
 The Phase 1 management API (`internal/api`) duplicated its routes, multipart fields, status codes, and response schemas in a hand-written `docs/openapi.yaml`. The two descriptions could drift without any test failing.
 
-We decided to implement the management API with Huma v2 and generate the OpenAPI 3.1 document from the same operation definitions. `go generate ./internal/api` writes the committed `docs/openapi.yaml`, and CI regenerates it, fails on a diff, then validates and publishes it exactly as before.
+We decided to implement the management API with Huma v2 and generate the OpenAPI 3.1 document from the same operation definitions. `go generate ./internal/api` writes `public/openapi.yaml`, which is a build artifact and is not committed. CI regenerates it, validates it, and publishes it exactly as before.
 
 ## Considered Options
 
@@ -23,7 +23,7 @@ We decided to implement the management API with Huma v2 and generate the OpenAPI
 - `huma.DefaultArrayNullable` is disabled and the default `$schema` link transformer is removed so response bodies keep their previous shape.
 - Huma parses multipart forms with `multipart.ParseMultipartForm`, spooling files larger than 8 KiB to `os.TempDir()`. `cmd/castd` sets `TMPDIR` to `CASTD_DATA_DIR/.castd/tmp`, so the container can keep `readOnlyRootFilesystem: true` with only the data directory writable. The upload is then copied from the spool into the staging file, adding one extra write compared with the previous direct streaming path.
 - The upload path still rejects unknown fields, preserves `Connection: close` for early errors, sets `Content-Length` through a small buffering writer, and keeps the atomic `fsync` + `rename` staging contract.
-- `docs/openapi.yaml` is generated and committed. CI regeneration plus `git diff --exit-code` prevents manual edits and drift.
+- The generated document is not tracked. CI always regenerates `public/openapi.yaml` from the current code, so it cannot drift from the handlers, but pull requests do not show its diff. Reviewers inspect the Huma operation definitions and the published documentation; local reviewers can run `go generate ./internal/api`.
 - ADR 0001 is amended: "zero external dependencies" applies to runtime services and external binaries; the API layer now embeds one compile-time library, while MP3 processing remains pure Go.
 
 <details>
@@ -37,7 +37,7 @@ We decided to implement the management API with Huma v2 and generate the OpenAPI
 
 Phase 1 の管理 API（`internal/api`）は、ルート、multipart フィールド、ステータスコード、レスポンススキーマを手書きの `docs/openapi.yaml` と二重に管理していた。両者が乖離してもテストは失敗しなかった。
 
-そのため、管理 API を Huma v2 で実装し、同じオペレーション定義から OpenAPI 3.1 ドキュメントを生成する決定をした。`go generate ./internal/api` がコミット対象の `docs/openapi.yaml` を書き出し、CI は再生成して差分があれば失敗したうえで、従来どおり検証・公開する。
+そのため、管理 API を Huma v2 で実装し、同じオペレーション定義から OpenAPI 3.1 ドキュメントを生成する決定をした。`go generate ./internal/api` はビルド成果物である `public/openapi.yaml` を書き出し、これはコミットしない。CI は再生成して検証し、従来どおり公開する。
 
 ## 検討した選択肢
 
@@ -54,7 +54,7 @@ Phase 1 の管理 API（`internal/api`）は、ルート、multipart フィー�
 - `huma.DefaultArrayNullable` を無効化し、デフォルトの `$schema` リンクトランスフォーマーを外して、レスポンスボディの形を従来どおりに保つ。
 - Huma は multipart フォームを `multipart.ParseMultipartForm` で解析し、8 KiB を超えるファイルを `os.TempDir()` に退避する。`cmd/castd` は `TMPDIR` を `CASTD_DATA_DIR/.castd/tmp` に設定するため、コンテナは `readOnlyRootFilesystem: true` かつデータディレクトリのみ書き込み可能なまま運用できる。アップロードは退避ファイルからステージングファイルへコピーされるため、従来の直接ストリーミングと比べて書き込みが 1 回増える。
 - アップロード経路は未知フィールドの拒否、早期エラー時の `Connection: close`、小さなバッファリングライターによる `Content-Length`、`fsync` + `rename` による原子的ステージングの契約を維持する。
-- `docs/openapi.yaml` は生成してコミットする。CI の再生成と `git diff --exit-code` により、手編集と乖離を防ぐ。
+- 生成ドキュメントは追跡しない。CI は常に現在のコードから `public/openapi.yaml` を再生成するためハンドラとの乖離は起こらないが、Pull Request には差分が表示されない。レビューでは Huma のオペレーション定義と公開ドキュメントを確認し、ローカルでは `go generate ./internal/api` を実行する。
 - ADR 0001 を改訂する。「外部依存ゼロ」は実行時サービスおよび外部バイナリに対するものとし、API 層はコンパイル時に組み込む 1 つのライブラリを許容する。MP3 解析は純粋 Go のままである。
 
 </details>

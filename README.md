@@ -143,7 +143,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API reference
 
-The OpenAPI 3.1 specification is generated from the Huma operation definitions with `go generate ./internal/api` and committed as [`docs/openapi.yaml`](docs/openapi.yaml). CI regenerates it, fails if the committed file drifts, validates it with Redocly, and publishes the static documentation to GitHub Pages alongside the coverage badge:
+The OpenAPI 3.1 specification is generated from the Huma operation definitions with `go generate ./internal/api` into `public/openapi.yaml`. The generated file is not committed; CI regenerates it, validates it with Redocly, and publishes the static documentation to GitHub Pages alongside the coverage badge:
 
 - Rendered documentation: <https://9renpoto.github.io/castd/>
 - Raw specification: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -173,11 +173,11 @@ Issues and pull requests are welcome.
   go vet ./...
   go test -race ./...
   go generate ./internal/api
-  npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+  npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI verifies that `docs/openapi.yaml` is up to date, publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
+- CI generates `public/openapi.yaml`, publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
 
 ## License
 
@@ -331,7 +331,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API リファレンス
 
-OpenAPI 3.1 仕様は Huma のオペレーション定義から `go generate ./internal/api` で生成し、[`docs/openapi.yaml`](docs/openapi.yaml) としてコミットします。CI は再生成して差分があれば失敗し、Redocly で検証したうえで、生成した静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
+OpenAPI 3.1 仕様は Huma のオペレーション定義から `go generate ./internal/api` で `public/openapi.yaml` に生成します。生成物はコミットせず、CI が再生成して Redocly で検証したうえで、静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
 
 - レンダリング済みドキュメント: <https://9renpoto.github.io/castd/>
 - 生の仕様: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -361,11 +361,11 @@ Issue と Pull Request を歓迎します。
   go vet ./...
   go test -race ./...
   go generate ./internal/api
-  npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+  npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI は `docs/openapi.yaml` が最新であることを検証し、カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
+- CI は `public/openapi.yaml` を生成し、カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
 
 ## ライセンス
 

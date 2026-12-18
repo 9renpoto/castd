@@ -45,18 +45,14 @@ jobs:
             --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
             .github/scripts/*.test.js
 
-      - name: Verify generated OpenAPI specification
-        run: |
-          go generate ./internal/api
-          git diff --exit-code docs/openapi.yaml
+      - name: Generate OpenAPI specification
+        run: go generate ./internal/api
 
       - name: Validate OpenAPI specification
-        run: npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+        run: npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
 
       - name: Build static API documentation
-        run: |
-          npx --yes @redocly/cli@2.95.0 build-docs docs/openapi.yaml -o public/index.html
-          cp docs/openapi.yaml public/openapi.yaml
+        run: npx --yes @redocly/cli@2.95.0 build-docs public/openapi.yaml -o public/index.html
 
       - name: Run Octocov
         uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
