@@ -26,7 +26,7 @@
 Private podcast feeds are usually hand-built or tied to a hosting service. `castd` does one job: turn "an MP3 plus metadata" into a standards-compliant private feed, and stay out of everything else.
 
 - **Audio-source agnostic.** Recordings, text-to-speech and automation pipelines all look the same to `castd`.
-- **Pure Go, standard library first.** MP3 validation and `<itunes:duration>` are computed without `ffprobe` ([ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)).
+- **Pure Go, standard library first.** MP3 validation and `<itunes:duration>` are computed without `ffprobe` ([ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)). Runtime dependencies in `go.mod` stay at zero; the OpenAPI 3.1 specification is generated at build time from `swag` v2 annotations ([ADR 0004](docs/adr/0004-swag-generated-openapi.md)).
 - **Safe for a read-only static server.** Every file is written to a staging area on the same filesystem and moved into place with an atomic rename, so a reader never sees a partial file ([ADR 0002](docs/adr/0002-single-json-state-and-atomic-staging.md)).
 - **API only.** TLS, HTTP Basic authentication and Byte-Range delivery belong to the front web server ([ADR 0003](docs/adr/0003-management-api-and-static-server-separation.md)).
 
@@ -143,7 +143,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API reference
 
-The OpenAPI 3.1 specification is [`docs/openapi.yaml`](docs/openapi.yaml). CI validates it with Redocly and publishes the generated static documentation to GitHub Pages alongside the coverage badge:
+The OpenAPI 3.1 specification is generated from `swag` v2 annotations in `cmd/castd` and `internal/api` via `go generate ./internal/api` into `public/openapi.yaml` (not committed). CI regenerates it, validates it with Redocly, and publishes the generated static documentation to GitHub Pages alongside the coverage badge:
 
 - Rendered documentation: <https://9renpoto.github.io/castd/>
 - Raw specification: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -171,11 +171,12 @@ Issues and pull requests are welcome.
   gofmt -s -l .
   go vet ./...
   go test -race ./...
-  npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+  go generate ./internal/api
+  npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
+- CI generates `public/openapi.yaml` and publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
 
 ## License
 
@@ -212,7 +213,7 @@ Issues and pull requests are welcome.
 プライベートなポッドキャストフィードは、手作業で作るか配信サービスに依存するのが一般的です。`castd` は「MP3 とメタデータ」から標準準拠のプライベートフィードを作る、という 1 つの仕事だけを行います。
 
 - **音声の生成元に依存しません。** 録音、音声合成、自動化パイプラインのどれでも、`castd` からは同じに見えます。
-- **純粋 Go・標準ライブラリ中心。** MP3 の検証と `<itunes:duration>` は `ffprobe` なしで計算します（[ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)）。
+- **純粋 Go・標準ライブラリ中心。** MP3 の検証と `<itunes:duration>` は `ffprobe` なしで計算します（[ADR 0001](docs/adr/0001-go-stdlib-and-pure-go-mp3.md)）。`go.mod` の実行時依存はゼロのまま維持し、OpenAPI 3.1 仕様はビルド時に `swag` v2 アノテーションから生成します（[ADR 0004](docs/adr/0004-swag-generated-openapi.md)）。
 - **読み取り専用の静的サーバーと安全に併用できます。** すべてのファイルを同一ファイルシステム上のステージング領域に書いてから原子的にリネームするため、読み取り側が書きかけのファイルを見ることはありません（[ADR 0002](docs/adr/0002-single-json-state-and-atomic-staging.md)）。
 - **API 専用です。** TLS、HTTP Basic 認証、Byte-Range 配信は前段の Web サーバーの責務です（[ADR 0003](docs/adr/0003-management-api-and-static-server-separation.md)）。
 
@@ -329,7 +330,7 @@ curl -X DELETE -H "Authorization: Bearer $CASTD_API_TOKEN" \
 
 ### API リファレンス
 
-OpenAPI 3.1 仕様は [`docs/openapi.yaml`](docs/openapi.yaml) です。CI が Redocly で検証し、生成した静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
+OpenAPI 3.1 仕様は `cmd/castd` と `internal/api` の `swag` v2 アノテーションから `go generate ./internal/api` で `public/openapi.yaml` に生成します（コミットしません）。CI が再生成して Redocly で検証し、静的ドキュメントをカバレッジバッジと並べて GitHub Pages へ公開します。
 
 - レンダリング済みドキュメント: <https://9renpoto.github.io/castd/>
 - 生の仕様: <https://9renpoto.github.io/castd/openapi.yaml>
@@ -357,11 +358,12 @@ Issue と Pull Request を歓迎します。
   gofmt -s -l .
   go vet ./...
   go test -race ./...
-  npx --yes @redocly/cli@2.95.0 lint docs/openapi.yaml
+  go generate ./internal/api
+  npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI はカバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
+- CI は `public/openapi.yaml` を生成し、カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
 
 ## ライセンス
 

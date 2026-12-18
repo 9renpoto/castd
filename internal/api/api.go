@@ -36,26 +36,46 @@ var episodeIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // EpisodeResponse is the JSON representation returned by the management API.
 type EpisodeResponse struct {
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	Description     string    `json:"description"`
-	PublishedAt     time.Time `json:"published_at"`
-	DurationSeconds int64     `json:"duration_seconds"`
-	SizeBytes       int64     `json:"size_bytes"`
-	EnclosureURL    string    `json:"enclosure_url"`
-	Link            string    `json:"link,omitempty"`
-	Explicit        *bool     `json:"explicit,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	// Episode ID.
+	ID string `json:"id" validate:"required" example:"ep-2026-12-15"`
+	// Episode title.
+	Title string `json:"title" validate:"required" example:"Daily Briefing"`
+	// Episode description; may be empty.
+	Description string `json:"description" validate:"required"`
+	// RFC 3339 publication timestamp in UTC.
+	PublishedAt time.Time `json:"published_at" validate:"required" format:"date-time"`
+	// MP3 duration in whole seconds, published as <itunes:duration>.
+	DurationSeconds int64 `json:"duration_seconds" validate:"required" format:"int64" minimum:"0"`
+	// Exact media size in bytes, published as the <enclosure> length.
+	SizeBytes int64 `json:"size_bytes" validate:"required" format:"int64" minimum:"1"`
+	// Absolute URL of the MP3 file under CASTD_PUBLIC_BASE_URL.
+	EnclosureURL string `json:"enclosure_url" validate:"required" format:"uri"`
+	// Optional external http(s) link for the episode.
+	Link string `json:"link,omitempty" format:"uri"`
+	// Episode-level explicit flag. When omitted, the channel-level CASTD_PODCAST_EXPLICIT value applies.
+	Explicit *bool `json:"explicit,omitempty"`
+	// Timestamp of the first successful upload.
+	CreatedAt time.Time `json:"created_at" validate:"required" format:"date-time"`
+	// Timestamp of the most recent replacement.
+	UpdatedAt time.Time `json:"updated_at" validate:"required" format:"date-time"`
 }
 
-type errorEnvelope struct {
-	Error errorBody `json:"error"`
+// ErrorEnvelope is the JSON envelope returned for API errors.
+type ErrorEnvelope struct {
+	Error ErrorBody `json:"error" validate:"required"`
 }
 
-type errorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+// ErrorBody describes a machine-readable API error.
+type ErrorBody struct {
+	// Machine-readable error code.
+	Code string `json:"code" validate:"required" example:"invalid_title"`
+	// Human-readable error detail.
+	Message string `json:"message" validate:"required" example:"title must be non-empty and at most 500 characters"`
+}
+
+// HealthResponse is the body returned by GET /healthz.
+type HealthResponse struct {
+	Status string `json:"status" validate:"required" example:"ok"`
 }
 
 type server struct {
@@ -105,15 +125,38 @@ func (s *server) authorize(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(provided), []byte(s.cfg.APIToken)) == 1
 }
 
+// handleHealthz reports daemon health.
+//
+// @ID getHealth
+// @Summary Report daemon health
+// @Description Returns 200 when the data directory exists and is both readable and writable. Returns 503 when the storage layer is unavailable.
+// @Tags Health
+// @Produce json
+// @Success 200 {object} HealthResponse "The data directory is readable and writable."
+// @Failure 503 {object} ErrorEnvelope "The data directory is not accessible (storage_unavailable)."
+// @Router /healthz [get]
 func (s *server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	if err := s.store.CheckHealth(); err != nil {
 		s.logger.Error("health check failed", slog.String("error", err.Error()))
 		s.writeError(w, http.StatusServiceUnavailable, "storage_unavailable", "data directory is not accessible")
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	s.writeJSON(w, http.StatusOK, HealthResponse{Status: "ok"})
 }
 
+// handleListEpisodes lists episodes in the default channel.
+//
+// @ID listEpisodes
+// @Summary List episodes
+// @Description Returns every episode in the default channel, sorted by published_at descending with id ascending as the tie-breaker.
+// @Tags Episodes
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {array} EpisodeResponse "Episodes in the default channel."
+// @Failure 401 {object} ErrorEnvelope "The Bearer token is missing or does not match (unauthorized)."
+// @Header 401 {string} WWW-Authenticate "Bearer"
+// @Failure 500 {object} ErrorEnvelope "The daemon failed to process the request (internal_error)."
+// @Router /api/episodes [get]
 func (s *server) handleListEpisodes(w http.ResponseWriter, _ *http.Request) {
 	episodes, err := s.store.List()
 	if err != nil {
@@ -128,6 +171,22 @@ func (s *server) handleListEpisodes(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, resp)
 }
 
+// handleGetEpisode returns a single episode.
+//
+// @ID getEpisode
+// @Summary Show an episode
+// @Description Returns the metadata for a single episode.
+// @Tags Episodes
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Caller-assigned episode identifier matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ without '..'." minlength(1) maxlength(128) example(ep-2026-12-15)
+// @Success 200 {object} EpisodeResponse "The requested episode."
+// @Failure 400 {object} ErrorEnvelope "The episode ID is invalid (invalid_episode_id)."
+// @Failure 401 {object} ErrorEnvelope "The Bearer token is missing or does not match (unauthorized)."
+// @Header 401 {string} WWW-Authenticate "Bearer"
+// @Failure 404 {object} ErrorEnvelope "The episode does not exist (not_found)."
+// @Failure 500 {object} ErrorEnvelope "The daemon failed to process the request (internal_error)."
+// @Router /api/episodes/{id} [get]
 func (s *server) handleGetEpisode(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !validEpisodeID(id) {
@@ -147,6 +206,22 @@ func (s *server) handleGetEpisode(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, s.toResponse(ep))
 }
 
+// handleDeleteEpisode deletes an episode.
+//
+// @ID deleteEpisode
+// @Summary Delete an episode
+// @Description Removes the episode from the state index, deletes episodes/{id}.mp3, and regenerates feed.xml.
+// @Tags Episodes
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Caller-assigned episode identifier matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ without '..'." minlength(1) maxlength(128) example(ep-2026-12-15)
+// @Success 204 "The episode was deleted."
+// @Failure 400 {object} ErrorEnvelope "The episode ID is invalid (invalid_episode_id)."
+// @Failure 401 {object} ErrorEnvelope "The Bearer token is missing or does not match (unauthorized)."
+// @Header 401 {string} WWW-Authenticate "Bearer"
+// @Failure 404 {object} ErrorEnvelope "The episode does not exist (not_found)."
+// @Failure 500 {object} ErrorEnvelope "The daemon failed to process the request (internal_error)."
+// @Router /api/episodes/{id} [delete]
 func (s *server) handleDeleteEpisode(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !validEpisodeID(id) {
@@ -166,6 +241,32 @@ func (s *server) handleDeleteEpisode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handlePutEpisode creates or replaces an episode.
+//
+// @ID putEpisode
+// @Summary Create or replace an episode
+// @Description Creates the episode when {id} does not exist and replaces it otherwise. The body must be multipart/form-data. Replacing an episode keeps its original created_at, updates updated_at, and regenerates feed.xml atomically. Omitted optional fields are cleared on replacement, except published_at, which defaults to the existing value on update and to the current time on create. The audio part is validated as MP3 in pure Go.
+// @Tags Episodes
+// @Accept multipart/form-data
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Caller-assigned episode identifier matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ without '..'." minlength(1) maxlength(128) example(ep-2026-12-15)
+// @Param audio formData file true "MP3 audio file"
+// @Param title formData string true "Episode title" minlength(1) maxlength(500) example(Daily Briefing)
+// @Param description formData string false "Episode description" maxlength(16384)
+// @Param published_at formData string false "RFC 3339 publication timestamp" format(date-time) example(2026-12-15T05:00:00Z)
+// @Param link formData string false "Optional external http(s) link" format(uri) maxlength(2048) example(https://example.com/notes/1)
+// @Param explicit formData string false "Optional explicit flag" Enums(true, false)
+// @Success 201 {object} EpisodeResponse "The episode was created."
+// @Success 200 {object} EpisodeResponse "The existing episode was replaced."
+// @Failure 400 {object} ErrorEnvelope "The request is invalid (invalid_episode_id, invalid_multipart, invalid_field, duplicate_field, unknown_field, field_too_large, invalid_title, invalid_description, invalid_published_at, invalid_link, invalid_explicit, missing_title, or missing_audio)."
+// @Failure 401 {object} ErrorEnvelope "The Bearer token is missing or does not match (unauthorized)."
+// @Header 401 {string} WWW-Authenticate "Bearer"
+// @Failure 413 {object} ErrorEnvelope "The upload exceeds the configured size limit (payload_too_large)."
+// @Failure 415 {object} ErrorEnvelope "Content-Type is not multipart/form-data with a boundary (unsupported_media_type)."
+// @Failure 422 {object} ErrorEnvelope "The uploaded audio is not a valid MP3 stream (invalid_mp3)."
+// @Failure 500 {object} ErrorEnvelope "The daemon failed to process the request (internal_error)."
+// @Router /api/episodes/{id} [put]
 func (s *server) handlePutEpisode(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !validEpisodeID(id) {
@@ -441,8 +542,8 @@ func (s *server) writeError(w http.ResponseWriter, status int, code, message str
 		closeAfterError = true
 		w.Header().Set("Connection", "close")
 	}
-	s.writeJSON(w, status, errorEnvelope{
-		Error: errorBody{
+	s.writeJSON(w, status, ErrorEnvelope{
+		Error: ErrorBody{
 			Code:    code,
 			Message: message,
 		},
