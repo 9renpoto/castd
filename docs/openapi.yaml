@@ -194,7 +194,7 @@ components:
         `episodes/{id}.mp3` filename stem.
       schema:
         type: string
-        pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        pattern: '^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
         minLength: 1
         maxLength: 128
         examples:
