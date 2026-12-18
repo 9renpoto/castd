@@ -24,6 +24,7 @@ func TestDocumentIncludesPhase1Contract(t *testing.T) {
 		`"201":`,
 		"HealthResponse",
 		"multipart/form-data",
+		`(?!.*\.\.)`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("generated document does not contain %q", want)

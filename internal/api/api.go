@@ -245,7 +245,7 @@ type episodeOutput struct {
 }
 
 type episodePathInput struct {
-	ID string `path:"id" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" doc:"Caller-assigned episode identifier."`
+	ID string `path:"id" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" doc:"Caller-assigned episode identifier. It must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ and must not contain '..'."`
 }
 
 type episodeUpload struct {
@@ -258,7 +258,7 @@ type episodeUpload struct {
 }
 
 type putInput struct {
-	ID      string `path:"id" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" doc:"Caller-assigned episode identifier."`
+	ID      string `path:"id" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" doc:"Caller-assigned episode identifier. It must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ and must not contain '..'."`
 	RawBody huma.MultipartFormFiles[episodeUpload]
 }
 

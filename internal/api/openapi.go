@@ -10,6 +10,10 @@ import (
 	"github.com/9renpoto/castd/internal/config"
 )
 
+// Huma validates path parameters with Go's RE2 engine, which has no
+// lookahead. Document the stronger ECMA-262 pattern that also rejects "..".
+const openAPIEpisodeIDPattern = `^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`
+
 // Document renders the OpenAPI 3.1 description of the management API from the
 // same Huma operations that serve it.
 func Document(cfg config.Config) ([]byte, error) {
@@ -30,6 +34,16 @@ func finalizeDocument(doc *huma.OpenAPI) {
 		}
 	}
 	if item := doc.Paths["/api/episodes/{id}"]; item != nil {
+		for _, op := range []*huma.Operation{item.Get, item.Delete, item.Put} {
+			if op == nil {
+				continue
+			}
+			for _, param := range op.Parameters {
+				if param.In == "path" && param.Name == "id" && param.Schema != nil {
+					param.Schema.Pattern = openAPIEpisodeIDPattern
+				}
+			}
+		}
 		if item.Get != nil {
 			delete(item.Get.Responses, "422")
 		}
