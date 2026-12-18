@@ -24,6 +24,27 @@ var version = "dev"
 
 const defaultReadTimeout = 10 * time.Minute
 
+// @title castd Management API
+// @version 1.0.0
+// @description Management API for castd, a headless daemon that publishes a private podcast RSS feed from uploaded MP3 files.
+// @description
+// @description The API only accepts and returns metadata; media delivery, TLS, HTTP Basic authentication, and Byte-Range responses belong to a separate read-only static web server that mounts CASTD_DATA_DIR (ADR 0003).
+// @description
+// @description All /api/ endpoints require a Bearer token configured through CASTD_API_TOKEN or CASTD_API_TOKEN_FILE. Error responses produced by handlers use the envelope {"error":{"code":"...","message":"..."}}. Requests that do not match a registered route or method fall through to Go's http.ServeMux plain-text 404/405 responses.
+// @license.name MIT
+// @license.url https://opensource.org/licenses/MIT
+// @servers.url {scheme}://{host}
+// @servers.description A running castd daemon.
+// @servers.variables.enum scheme http
+// @servers.variables.enum scheme https
+// @servers.variables.default scheme http
+// @servers.variables.default host 127.0.0.1:8080
+// @tag.name Health
+// @tag.description Unauthenticated liveness and readiness checks.
+// @tag.name Episodes
+// @tag.description Management operations for podcast episodes.
+// @securityDefinitions.bearerauth BearerAuth
+// @description Bearer token configured through CASTD_API_TOKEN or CASTD_API_TOKEN_FILE, sent as Authorization: Bearer <token>.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
