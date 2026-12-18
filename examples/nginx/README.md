@@ -29,10 +29,17 @@ This directory contains a minimal production-shaped deployment for `castd`:
    ```sh
    cd examples/nginx
    openssl rand -hex 32 > api_token
-   chmod 600 api_token
+   sudo chgrp 65532 api_token
+   chmod 640 api_token
    export BASIC_AUTH_PASSWORD='change-me'
    docker run --rm httpd:2.4-alpine htpasswd -nb listener "$BASIC_AUTH_PASSWORD" > htpasswd
    ```
+
+   `castd` runs as `65532:65532`, so the token file must be readable by GID
+   65532. `chgrp 65532` keeps it unreadable by other host users while allowing
+   the daemon to read the file secret; the host user remains the owner and can
+   read it for the `curl` examples. If you cannot set the group, `chmod 644`
+   also works but makes the token readable by every local user.
 
 2. Copy `.env.example` to `.env` and set `CASTD_PUBLIC_BASE_URL` to the public
    HTTPS URL that podcast clients use. The static server's public URL and the
@@ -117,10 +124,18 @@ This directory contains a minimal production-shaped deployment for `castd`:
    ```sh
    cd examples/nginx
    openssl rand -hex 32 > api_token
-   chmod 600 api_token
+   sudo chgrp 65532 api_token
+   chmod 640 api_token
    export BASIC_AUTH_PASSWORD='change-me'
    docker run --rm httpd:2.4-alpine htpasswd -nb listener "$BASIC_AUTH_PASSWORD" > htpasswd
    ```
+
+   `castd` は `65532:65532` で動作するため、トークンファイルは GID 65532 から
+   読める必要があります。`chgrp 65532` により他のホストユーザーからは読めない
+   ままデーモンが file secret を読み取れます。ホストの実行ユーザーは所有者の
+   ままなので、`curl` 用に読み取れます。グループを変更できない場合は
+   `chmod 644` でも動作しますが、ローカルの全ユーザーがトークンを読めるように
+   なります。
 
 2. `.env.example` を `.env` にコピーし、`CASTD_PUBLIC_BASE_URL` をポッドキャスト
    クライアントが利用する公開 HTTPS URL に設定します。エンクロージャ URL は
