@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     defaults:
       run:
         working-directory: packages/n8n-nodes-castd
@@ -45,8 +46,17 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Run unit tests
-        run: npm test
+      - name: Run unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Run Octocov
+        uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
+        with:
+          work-dir: packages/n8n-nodes-castd
+          config: .octocov.yml
+
+      - name: Verify coverage badge
+        run: test -s coverage/badge.svg
 
       - name: Check publishable tarball
         run: npm run pack:check
