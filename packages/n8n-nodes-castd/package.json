@@ -29,11 +29,12 @@
     ]
   },
   "scripts": {
-    "clean": "node -e \"const fs=require('node:fs'); for (const d of ['dist','dist-test','coverage']) fs.rmSync(d,{recursive:true,force:true})\"",
-    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"const fs=require('node:fs'); for (const d of ['dist','dist-test','dist-integration','coverage']) fs.rmSync(d,{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.integration.json --noEmit",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "test": "npm run build && tsc -p tsconfig.test.json && node --test \"dist-test/**/*.test.js\"",
     "test:coverage": "npm run build && tsc -p tsconfig.test.json && node -e \"require('node:fs').mkdirSync('coverage',{recursive:true})\" && node --test --experimental-test-coverage --test-coverage-exclude=\"dist-test/**/*.test.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist-test/**/*.test.js\"",
+    "test:integration": "node -e \"const fs=require('node:fs'); for (const d of ['dist','dist-integration']) fs.rmSync(d,{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p tsconfig.integration.json && node --test \"dist-integration/**/*.test.js\"",
     "pack:check": "npm run build && npm pack --dry-run"
   },
   "peerDependencies": {
