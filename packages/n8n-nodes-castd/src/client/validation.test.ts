@@ -95,6 +95,14 @@ test("validateAudioBinary accepts non-empty binary buffers with audio or fallbac
     mimeType: "audio/mpeg",
     fileName: "episode.mp3",
   });
+  assert.deepEqual(
+    validateAudioBinary({ data, mimeType: "AUDIO/MPEG; charset=binary" }),
+    {
+      data,
+      mimeType: "audio/mpeg",
+      fileName: "episode.mp3",
+    },
+  );
 });
 
 test("validateAudioBinary rejects missing, empty, JSON, and text payloads", () => {
@@ -115,6 +123,28 @@ test("validateAudioBinary rejects missing, empty, JSON, and text payloads", () =
       () => validateAudioBinary({ data: nonEmpty, mimeType }),
       /mime/i,
       `expected rejection for ${mimeType}`,
+    );
+  }
+});
+
+test("validateAudioBinary rejects control characters and malformed MIME types", () => {
+  const nonEmpty = Buffer.from("not-audio");
+
+  for (const mimeType of [
+    "audio/mpeg\r\nX-Injected: yes",
+    "audio/mpeg\n",
+    "\r\n",
+    "audio/mpeg; charset=utf-8\r\nX-Injected: 1",
+    "audio/mpeg\u0000",
+    "audio/mpeg bad",
+    "not-a-mime",
+    "; charset=utf-8",
+    "/mpeg",
+  ]) {
+    assert.throws(
+      () => validateAudioBinary({ data: nonEmpty, mimeType }),
+      /mime/i,
+      `expected rejection for ${JSON.stringify(mimeType)}`,
     );
   }
 });

@@ -3,6 +3,19 @@ export const MAX_TITLE_CHARS = 500;
 export const MAX_DESCRIPTION_CHARS = 16384;
 export const MAX_LINK_CHARS = 2048;
 
+const MEDIA_TYPE_PATTERN =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface AudioBinaryInput {
   data: Buffer | undefined;
   mimeType?: string;
@@ -65,8 +78,15 @@ export function validateAudioBinary(
     throw new Error("audio binary data must not be empty");
   }
 
+  if (input.mimeType !== undefined && hasControlChars(input.mimeType)) {
+    throw new Error("audio MIME type must not contain control characters");
+  }
+
   const rawMime = (input.mimeType ?? "").trim();
   const baseMime = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (rawMime !== "" && !MEDIA_TYPE_PATTERN.test(baseMime)) {
+    throw new Error(`audio MIME type "${rawMime}" is not a valid MIME type`);
+  }
   if (
     baseMime === "application/json" ||
     baseMime.endsWith("+json") ||

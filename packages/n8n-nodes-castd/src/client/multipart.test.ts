@@ -123,4 +123,26 @@ test("buildEpisodeUpsertMultipart rejects invalid text lengths, audio, and bound
       buildEpisodeUpsertMultipart({ audio, title: "ok" }, "bad\r\nboundary"),
     /boundary/i,
   );
+  assert.throws(
+    () =>
+      buildEpisodeUpsertMultipart({
+        audio: {
+          data: audio.data,
+          mimeType: "audio/mpeg\r\nX-Injected: yes",
+        },
+        title: "ok",
+      }),
+    /mime/i,
+  );
+  assert.throws(
+    () =>
+      buildEpisodeUpsertMultipart({
+        audio: {
+          data: audio.data,
+          mimeType: "not-a-mime",
+        },
+        title: "ok",
+      }),
+    /mime/i,
+  );
 });
