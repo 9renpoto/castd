@@ -56,7 +56,11 @@ export function normalizeBaseUrl(raw: string): string {
     throw new Error("baseUrl must not contain a fragment");
   }
 
-  return trimmed.replace(/\/+$/, "");
+  let end = trimmed.length;
+  while (end > 0 && trimmed[end - 1] === "/") {
+    end -= 1;
+  }
+  return trimmed.slice(0, end);
 }
 
 export function validateEpisodeId(id: string): string {

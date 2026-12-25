@@ -20,6 +20,10 @@ test("normalizeBaseUrl trims trailing slashes and accepts http(s) URLs", () => {
     normalizeBaseUrl("  https://podcast.example.com/  "),
     "https://podcast.example.com",
   );
+  assert.equal(
+    normalizeBaseUrl(`https://podcast.example.com/prefix${"/".repeat(10000)}`),
+    "https://podcast.example.com/prefix",
+  );
 });
 
 test("normalizeBaseUrl rejects invalid URLs, schemes, query strings, and fragments", () => {
