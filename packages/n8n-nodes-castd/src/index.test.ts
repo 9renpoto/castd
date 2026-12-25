@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { PACKAGE_NAME } from "./index";
@@ -27,6 +27,15 @@ test("package.json defines required n8n community node metadata", () => {
   assert.equal(pkg.n8n?.n8nNodesApiVersion, 1);
   assert.ok(pkg.peerDependencies && "n8n-workflow" in pkg.peerDependencies);
   assert.ok(pkg.files?.includes("dist"));
+  assert.ok(
+    pkg.n8n?.credentials?.includes("dist/credentials/CastdApi.credentials.js"),
+  );
+  for (const credEntry of pkg.n8n?.credentials ?? []) {
+    assert.ok(
+      existsSync(resolve(__dirname, "..", credEntry)),
+      `expected built credential entrypoint to exist: ${credEntry}`,
+    );
+  }
 });
 
 test("package.json configures coverage cleanup and LCOV reporting", () => {

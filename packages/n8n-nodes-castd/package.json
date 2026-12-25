@@ -21,7 +21,9 @@
   },
   "n8n": {
     "n8nNodesApiVersion": 1,
-    "credentials": [],
+    "credentials": [
+      "dist/credentials/CastdApi.credentials.js"
+    ],
     "nodes": []
   },
   "scripts": {
