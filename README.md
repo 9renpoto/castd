@@ -1,7 +1,9 @@
 # castd
 
 [![CI](https://github.com/9renpoto/castd/actions/workflows/ci.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/ci.yml)
-[![Coverage](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
+[![n8n Node](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml)
+[![castd Coverage](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
+[![n8n-nodes-castd Coverage](https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg)](https://github.com/9renpoto/castd/tree/main/packages/n8n-nodes-castd)
 
 > A lightweight, API-only daemon that publishes private podcast RSS feeds from uploaded MP3 files.
 
@@ -176,7 +178,7 @@ Issues and pull requests are welcome.
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI generates `public/openapi.yaml` and publishes the coverage badge (`https://9renpoto.github.io/castd/coverage.svg`) and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
+- CI generates `public/openapi.yaml` and publishes the `castd` coverage badge (`https://9renpoto.github.io/castd/coverage.svg`), the `n8n-nodes-castd` coverage badge (`https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg`), and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
 
 ## License
 
@@ -188,7 +190,9 @@ Issues and pull requests are welcome.
 # castd
 
 [![CI](https://github.com/9renpoto/castd/actions/workflows/ci.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/ci.yml)
-[![カバレッジ](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
+[![n8n Node](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml)
+[![castd カバレッジ](https://9renpoto.github.io/castd/coverage.svg)](https://github.com/9renpoto/castd)
+[![n8n-nodes-castd カバレッジ](https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg)](https://github.com/9renpoto/castd/tree/main/packages/n8n-nodes-castd)
 
 > アップロードされた MP3 からプライベートなポッドキャスト RSS フィードを配信する、軽量な API 専用デーモン。
 
@@ -363,7 +367,7 @@ Issue と Pull Request を歓迎します。
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
   ```
 
-- CI は `public/openapi.yaml` を生成し、カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）と生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
+- CI は `public/openapi.yaml` を生成し、`castd` カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）、`n8n-nodes-castd` カバレッジバッジ（`https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg`）、および生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
 
 ## ライセンス
 
