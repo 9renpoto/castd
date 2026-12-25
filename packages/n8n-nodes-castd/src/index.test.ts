@@ -28,3 +28,37 @@ test("package.json defines required n8n community node metadata", () => {
   assert.ok(pkg.peerDependencies && "n8n-workflow" in pkg.peerDependencies);
   assert.ok(pkg.files?.includes("dist"));
 });
+
+test("package.json configures coverage cleanup and LCOV reporting", () => {
+  const pkgPath = resolve(__dirname, "..", "package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+    scripts?: Record<string, string>;
+  };
+
+  const clean = pkg.scripts?.clean ?? "";
+  assert.ok(clean.includes("coverage"));
+
+  const testCoverage = pkg.scripts?.["test:coverage"] ?? "";
+  assert.ok(testCoverage.includes("--experimental-test-coverage"));
+  assert.ok(
+    testCoverage.includes('--test-coverage-exclude="dist-test/**/*.test.js"'),
+  );
+  assert.ok(testCoverage.includes("--test-reporter=lcov"));
+  assert.ok(
+    testCoverage.includes("--test-reporter-destination=coverage/lcov.info"),
+  );
+});
+
+test(".octocov.yml configures monorepo package coverage and badge", () => {
+  const configPath = resolve(__dirname, "..", ".octocov.yml");
+  const config = readFileSync(configPath, "utf8");
+
+  assert.ok(!config.includes("\t"), ".octocov.yml must not contain tabs");
+  assert.match(
+    config,
+    /^repository:\s*9renpoto\/castd\/packages\/n8n-nodes-castd$/m,
+  );
+  assert.match(config, /^\s*-\s*coverage\/lcov\.info$/m);
+  assert.match(config, /^\s*path:\s*coverage\/badge\.svg$/m);
+  assert.match(config, /^\s*label:\s*n8n-nodes-castd coverage$/m);
+});

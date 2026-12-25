@@ -1,0 +1,10 @@
+repository: 9renpoto/castd/packages/n8n-nodes-castd
+coverage:
+  paths:
+    - coverage/lcov.info
+  badge:
+    path: coverage/badge.svg
+    label: n8n-nodes-castd coverage
+summary:
+  if: true
+viewer: none
