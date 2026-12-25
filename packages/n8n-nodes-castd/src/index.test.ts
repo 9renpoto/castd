@@ -14,6 +14,9 @@ test("package.json defines required n8n community node metadata", () => {
     name: string;
     keywords?: string[];
     files?: string[];
+    engines?: {
+      node?: string;
+    };
     peerDependencies?: Record<string, string>;
     n8n?: {
       n8nNodesApiVersion?: number;
@@ -24,6 +27,7 @@ test("package.json defines required n8n community node metadata", () => {
 
   assert.equal(pkg.name, "n8n-nodes-castd");
   assert.ok(pkg.keywords?.includes("n8n-community-node-package"));
+  assert.equal(pkg.engines?.node, ">=26.0.0");
   assert.equal(pkg.n8n?.n8nNodesApiVersion, 1);
   assert.ok(pkg.peerDependencies && "n8n-workflow" in pkg.peerDependencies);
   assert.ok(pkg.files?.includes("dist"));

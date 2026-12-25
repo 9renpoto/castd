@@ -17,7 +17,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=26.0.0"
   },
   "n8n": {
     "n8nNodesApiVersion": 1,
@@ -40,9 +40,9 @@
     "n8n-workflow": "*"
   },
   "devDependencies": {
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "n8n-workflow": "^3.7.3",
-    "typescript": "^5.9.3",
+    "typescript": "^7.1.2",
     "zod": "^4.6.7"
   }
 }
