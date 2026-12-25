@@ -6,6 +6,11 @@ coverage:
   badge:
     path: public/coverage.svg
     label: castd coverage
+diff:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
 summary:
   if: true
-viewer: none
+report:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}

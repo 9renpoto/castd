@@ -86,4 +86,14 @@ test(".octocov.yml configures monorepo package coverage and badge", () => {
   assert.match(config, /^\s*-\s*coverage\/lcov\.info$/m);
   assert.match(config, /^\s*path:\s*coverage\/badge\.svg$/m);
   assert.match(config, /^\s*label:\s*n8n-nodes-castd coverage$/m);
+  assert.match(
+    config,
+    /^diff:\n\s+datastores:\n\s+-\s+artifact:\/\/\$\{GITHUB_REPOSITORY\}$/m,
+  );
+  assert.match(config, /^summary:\n\s+if:\s*true$/m);
+  assert.match(
+    config,
+    /^report:\n\s+datastores:\n\s+-\s+artifact:\/\/\$\{GITHUB_REPOSITORY\}$/m,
+  );
+  assert.doesNotMatch(config, /^viewer:/m);
 });

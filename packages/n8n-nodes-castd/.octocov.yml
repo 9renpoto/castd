@@ -5,6 +5,11 @@ coverage:
   badge:
     path: coverage/badge.svg
     label: n8n-nodes-castd coverage
+diff:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
 summary:
   if: true
-viewer: none
+report:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
