@@ -1,6 +1,11 @@
+repository: 9renpoto/castd
 coverage:
   paths:
     - coverage/go.out
     - coverage/lcov.info
   badge:
     path: public/coverage.svg
+    label: castd coverage
+summary:
+  if: true
+viewer: none

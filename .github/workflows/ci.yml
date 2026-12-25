@@ -36,6 +36,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: packages/n8n-nodes-castd/package-lock.json
 
       - name: Run tests with coverage
         run: |
@@ -44,6 +46,14 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
             .github/scripts/*.test.js
+
+      - name: Install n8n-nodes-castd dependencies
+        working-directory: packages/n8n-nodes-castd
+        run: npm ci
+
+      - name: Run n8n-nodes-castd tests with coverage
+        working-directory: packages/n8n-nodes-castd
+        run: npm run test:coverage
 
       - name: Generate OpenAPI specification
         run: go generate ./internal/api
@@ -57,12 +67,23 @@ jobs:
       - name: Run Octocov
         uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
 
-      - name: Verify Pages artifact inputs
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Run Octocov (n8n-nodes-castd)
+        uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
+        with:
+          work-dir: packages/n8n-nodes-castd
+          config: .octocov.yml
+
+      - name: Stage monorepo coverage badges
         run: |
-          test -f public/coverage.svg
-          test -f public/openapi.yaml
-          test -f public/index.html
+          mkdir -p public/packages/n8n-nodes-castd
+          cp packages/n8n-nodes-castd/coverage/badge.svg public/packages/n8n-nodes-castd/coverage.svg
+
+      - name: Verify Pages artifact inputs
+        run: |
+          test -s public/coverage.svg
+          test -s public/packages/n8n-nodes-castd/coverage.svg
+          test -s public/openapi.yaml
+          test -s public/index.html
 
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
