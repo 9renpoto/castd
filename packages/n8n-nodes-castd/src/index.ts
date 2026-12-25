@@ -22,3 +22,4 @@ export {
   validateEpisodeId,
 } from "./client/validation";
 export { CastdApi } from "./credentials/CastdApi.credentials";
+export { Castd } from "./nodes/Castd/Castd.node";
