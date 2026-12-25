@@ -3,23 +3,40 @@
 [![n8n Node](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml)
 [![n8n-nodes-castd Coverage](https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg)](https://github.com/9renpoto/castd/tree/main/packages/n8n-nodes-castd)
 
-Official [n8n](https://n8n.io/) community node for the [`castd`](../../README.md) Phase 1 management API.
+> Official n8n community node for the `castd` private podcast management API.
 
-It manages private podcast episodes directly from n8n workflows without hand-crafted multipart HTTP requests or duplicated binary validation logic. The node is strictly agnostic to audio sources, LLMs, and text-to-speech providers.
+`n8n-nodes-castd` lets [n8n](https://n8n.io/) workflows manage private podcast episodes through the [`castd`](../../README.md) Phase 1 management API without hand-crafted multipart HTTP requests or duplicated binary validation scripts. For the full server API contract, see the [castd OpenAPI 3.1 documentation](https://9renpoto.github.io/castd/) and the root [README](../../README.md).
 
-For the full server API contract, see the [castd OpenAPI 3.1 documentation](https://9renpoto.github.io/castd/) and the root [README](../../README.md).
+## Table of Contents
 
-## Requirements
+- [Background](#background)
+- [Install](#install)
+- [Usage](#usage)
+  - [Credentials](#credentials)
+  - [Operations](#operations)
+- [Security](#security)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Background
+
+Automation workflows calling `castd` previously needed custom multipart HTTP requests and per-workflow binary validation scripts. This package encapsulates the Phase 1 management API contract in a reusable n8n community node.
+
+- **Monorepo placement.** Maintained alongside `castd` so API contract updates stay aligned while keeping the root `go.mod` and container image dependency-free ([ADR 0005](../../docs/adr/0005-n8n-community-node-monorepo.md)).
+- **Audio-source agnostic.** Contains no audio-source, LLM, or text-to-speech provider logic.
+- **Minimal dependencies.** Relies on Node.js built-ins and the `n8n-workflow` peer dependency.
+
+## Install
+
+### Requirements
 
 - Node.js `>=26.0.0`
 - An n8n instance that supports community nodes (`n8nNodesApiVersion: 1`)
 - A running `castd` daemon reachable from n8n
 
-## Installation
+### Declarative environment-managed installation
 
-### Declarative environment-managed installation (recommended for self-hosted n8n)
-
-Set the following environment variables on your n8n container or process:
+Set the following environment variables on your self-hosted n8n container or process:
 
 ```sh
 N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV=true
@@ -45,9 +62,11 @@ N8N_COMMUNITY_PACKAGES=n8n-nodes-castd@0.1.0
 npm install n8n-nodes-castd
 ```
 
-## Credentials: `castd API` (`castdApi`)
+## Usage
 
-Create a **castd API** credential with the following fields:
+### Credentials
+
+Create a **castd API** (`castdApi`) credential with the following fields:
 
 | Field | Required | Example | Description |
 | --- | --- | --- | --- |
@@ -56,7 +75,7 @@ Create a **castd API** credential with the following fields:
 
 When you save or test the credential, n8n sends `GET /api/episodes` with `Authorization: Bearer <token>` rather than calling the unauthenticated `GET /healthz`. This verifies both network reachability and Bearer token validity.
 
-## Operations
+### Operations
 
 | Resource | Operation | HTTP request | Auth | Description |
 | --- | --- | --- | --- | --- |
@@ -66,7 +85,7 @@ When you save or test the credential, n8n sends `GET /api/episodes` with `Author
 | `Episode` | `Delete` | `DELETE /api/episodes/{id}` | Bearer | Delete an episode (`204` / `404`) and emit `{ deleted: true, id }`. |
 | `System` | `Health Check` | `GET /healthz` | None | Check daemon storage health (`200` `{"status":"ok"}` / `503`). |
 
-### `Episode: Upsert` parameters
+#### `Episode: Upsert` parameters
 
 | Parameter | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -78,7 +97,7 @@ When you save or test the credential, n8n sends `GET /api/episodes` with `Author
 | **Additional Fields → Link** (`link`) | no | `""` | Optional `http(s)` URL (up to 2,048 characters, e.g. `https://example.com/notes/1`). |
 | **Additional Fields → Explicit** (`explicit`) | no | `false` | Optional explicit flag. |
 
-### Pre-flight validation
+#### Pre-flight validation
 
 Before sending any HTTP request for `Episode: Upsert`, the node validates inputs locally:
 
@@ -89,13 +108,15 @@ Before sending any HTTP request for `Episode: Upsert`, the node validates inputs
 
 Invalid MP3 bytes sent with an audio MIME type are still validated in pure Go by `castd` and rejected with HTTP `422` (`invalid_mp3`).
 
-### Error handling
+#### Error handling
 
 - API errors returned in the `castd` JSON envelope (`{"error":{"code":"...","message":"..."}}`) are converted into `NodeApiError` with the HTTP status code and error code preserved.
 - Pre-flight validation errors throw `NodeOperationError` without sending an HTTP request.
 - When **Continue On Fail** is enabled, failed items emit `{ error, statusCode?, code? }` and processing continues with remaining items.
 
-### Example response (`Episode: Upsert` / `Episode: Get`)
+#### Example response
+
+Response body returned by `Episode: Upsert` and `Episode: Get`:
 
 ```json
 {
@@ -113,25 +134,34 @@ Invalid MP3 bytes sent with an audio MIME type are still validated in pure Go by
 }
 ```
 
-## Local Development and Testing
+## Security
 
-From `packages/n8n-nodes-castd/`:
+- **Authenticated credential checks.** `CastdApi` tests against `GET /api/episodes` instead of unauthenticated `GET /healthz`, so invalid Bearer tokens fail immediately during credential setup.
+- **Header-injection and input guards.** Multipart filenames and MIME types reject CR/LF control characters, and episode IDs reject path-traversal sequences (`..`).
+- **Reproducible installs.** Pin an explicit package version in `N8N_COMMUNITY_PACKAGES` (for example `n8n-nodes-castd@0.1.0`) for self-hosted production deployments.
 
-```sh
-npm ci
-npm run typecheck
-npm run build
-npm test
-npm run test:coverage
-npm run test:integration
-npm run pack:check
-```
+## Contributing
 
-`npm run test:integration` builds the `castd` binary automatically (requires Go) and exercises the compiled CommonJS outputs in `dist/` against a live local `castd` instance using `test/smoke/sample.mp3`. To reuse a prebuilt binary instead:
+Issues and pull requests are welcome.
 
-```sh
-CASTD_BIN=/path/to/castd npm run test:integration
-```
+- Write documentation and GitHub text in English with a matching Japanese translation in a closed `<details>` block, as described in [AGENTS.md](../../AGENTS.md).
+- Develop test-first. From `packages/n8n-nodes-castd/`, run:
+
+  ```sh
+  npm ci
+  npm run typecheck
+  npm run build
+  npm test
+  npm run test:coverage
+  npm run test:integration
+  npm run pack:check
+  ```
+
+- `npm run test:integration` builds the `castd` binary automatically (requires Go) and exercises the compiled CommonJS outputs in `dist/` against a live local `castd` instance using `test/smoke/sample.mp3`. To reuse a prebuilt binary instead:
+
+  ```sh
+  CASTD_BIN=/path/to/castd npm run test:integration
+  ```
 
 ## License
 
@@ -145,23 +175,40 @@ CASTD_BIN=/path/to/castd npm run test:integration
 [![n8n Node](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml/badge.svg)](https://github.com/9renpoto/castd/actions/workflows/n8n-node.yml)
 [![n8n-nodes-castd カバレッジ](https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg)](https://github.com/9renpoto/castd/tree/main/packages/n8n-nodes-castd)
 
-[`castd`](../../README.md) Phase 1 管理 API 向けの公式 [n8n](https://n8n.io/) Community Node です。
+> `castd` プライベートポッドキャスト管理 API 向けの公式 n8n Community Node。
 
-n8n ワークフローから multipart HTTP リクエストを手組みしたりバイナリ検証スクリプトを重複管理したりすることなく、プライベートポッドキャストのエピソードを直接管理できます。本ノードは音声生成元・LLM・TTS プロバイダーに依存しません。
+`n8n-nodes-castd` は、multipart HTTP リクエストの手組みやバイナリ検証スクリプトの重複管理なしに、[n8n](https://n8n.io/) ワークフローから [`castd`](../../README.md) Phase 1 管理 API 経由でプライベートポッドキャストのエピソードを管理するためのパッケージです。サーバー API の完全な仕様は [castd OpenAPI 3.1 ドキュメント](https://9renpoto.github.io/castd/) およびルートの [README](../../README.md) を参照してください。
 
-サーバー API の完全な仕様は [castd OpenAPI 3.1 ドキュメント](https://9renpoto.github.io/castd/) およびルートの [README](../../README.md) を参照してください。
+## 目次
 
-## 動作要件
+- [背景](#背景)
+- [インストール](#インストール)
+- [使い方](#使い方)
+  - [Credential 設定](#credential-設定)
+  - [オペレーション](#オペレーション)
+- [セキュリティ](#セキュリティ)
+- [コントリビュート](#コントリビュート)
+- [ライセンス](#ライセンス)
+
+## 背景
+
+これまで `castd` を呼び出す自動化ワークフローでは、multipart HTTP リクエストの手組みやバイナリ検証スクリプトの個別管理が必要でした。本パッケージは、Phase 1 管理 API 契約を再利用可能な n8n Community Node としてまとめます。
+
+- **モノレポ配置:** API 契約変更に追従しやすくしつつ、ルートの `go.mod` とコンテナイメージの依存ゼロ方針を維持するために `castd` と同居させています（[ADR 0005](../../docs/adr/0005-n8n-community-node-monorepo.md)）。
+- **音声生成元非依存:** 音声ソース、LLM、TTS プロバイダー固有のロジックは含めません。
+- **最小依存:** Node.js 標準 API と `peerDependencies` の `n8n-workflow` のみに依存します。
+
+## インストール
+
+### 動作要件
 
 - Node.js `>=26.0.0`
 - Community Node をサポートする n8n インスタンス（`n8nNodesApiVersion: 1`）
 - n8n から到達可能な稼働中の `castd` デーモン
 
-## インストール
+### 環境変数による宣言的導入
 
-### 環境変数による宣言的導入（セルフホスト n8n 推奨）
-
-n8n のコンテナまたはプロセスに以下の環境変数を設定します。
+セルフホスト n8n のコンテナまたはプロセスに以下の環境変数を設定します。
 
 ```sh
 N8N_COMMUNITY_PACKAGES_MANAGED_BY_ENV=true
@@ -187,9 +234,11 @@ N8N_COMMUNITY_PACKAGES=n8n-nodes-castd@0.1.0
 npm install n8n-nodes-castd
 ```
 
-## Credential: `castd API`（`castdApi`）
+## 使い方
 
-以下の項目で **castd API** Credential を作成します。
+### Credential 設定
+
+以下の項目で **castd API**（`castdApi`）Credential を作成します。
 
 | 項目 | 必須 | 例 | 説明 |
 | --- | --- | --- | --- |
@@ -198,7 +247,7 @@ npm install n8n-nodes-castd
 
 Credential の保存・テスト時には、認証不要の `GET /healthz` ではなく `Authorization: Bearer <token>` を付けた `GET /api/episodes` が呼ばれます。これにより、ネットワーク疎通と Bearer トークンの正当性の両方を検証できます。
 
-## オペレーション
+### オペレーション
 
 | Resource | Operation | HTTP リクエスト | 認証 | 説明 |
 | --- | --- | --- | --- | --- |
@@ -208,7 +257,7 @@ Credential の保存・テスト時には、認証不要の `GET /healthz` で�
 | `Episode` | `Delete` | `DELETE /api/episodes/{id}` | Bearer | エピソードを削除（`204` / `404`）し、`{ deleted: true, id }` を出力します。 |
 | `System` | `Health Check` | `GET /healthz` | なし | デーモンのストレージ健全性を確認（`200` `{"status":"ok"}` / `503`）します。 |
 
-### `Episode: Upsert` のパラメータ
+#### `Episode: Upsert` のパラメータ
 
 | パラメータ | 必須 | デフォルト | 説明 |
 | --- | --- | --- | --- |
@@ -220,7 +269,7 @@ Credential の保存・テスト時には、認証不要の `GET /healthz` で�
 | **Additional Fields → Link** (`link`) | いいえ | `""` | 任意の `http(s)` URL（最大 2,048 文字、例: `https://example.com/notes/1`）。 |
 | **Additional Fields → Explicit** (`explicit`) | いいえ | `false` | 任意の Explicit フラグ。 |
 
-### 事前バリデーション
+#### 事前バリデーション
 
 `Episode: Upsert` では HTTP リクエストを送信する前に、以下をローカルで検証します。
 
@@ -231,13 +280,15 @@ Credential の保存・テスト時には、認証不要の `GET /healthz` で�
 
 音声 MIME タイプで送信された不正な MP3 データも、`castd` が純粋 Go で検証して HTTP `422`（`invalid_mp3`）で拒否します。
 
-### エラーハンドリング
+#### エラーハンドリング
 
 - `castd` の JSON エラーエンベロープ（`{"error":{"code":"...","message":"..."}}`）は、HTTP ステータスコードとエラーコードを保持した `NodeApiError` に変換されます。
 - 事前バリデーションの失敗は HTTP リクエストを送らずに `NodeOperationError` を送出します。
 - **Continue On Fail** を有効にすると、失敗したアイテムは `{ error, statusCode?, code? }` を出力して後続アイテムの処理を継続します。
 
-### 応答例（`Episode: Upsert` / `Episode: Get`）
+#### 応答例
+
+`Episode: Upsert` および `Episode: Get` が返す応答ボディの例:
 
 ```json
 {
@@ -255,25 +306,34 @@ Credential の保存・テスト時には、認証不要の `GET /healthz` で�
 }
 ```
 
-## ローカル開発とテスト
+## セキュリティ
 
-`packages/n8n-nodes-castd/` 配下で実行します。
+- **認証込みの Credential テスト:** `CastdApi` は認証不要の `GET /healthz` ではなく `GET /api/episodes` で接続確認を行うため、不正な Bearer トークンは設定時に即座に検出されます。
+- **ヘッダーインジェクション・入力検証:** multipart のファイル名・MIME タイプで CR/LF 制御文字を拒否し、エピソード ID でパストラバーサル（`..`）を拒否します。
+- **再現性のある導入:** 本番のセルフホスト運用では `N8N_COMMUNITY_PACKAGES` でバージョンを明示固定してください（例: `n8n-nodes-castd@0.1.0`）。
 
-```sh
-npm ci
-npm run typecheck
-npm run build
-npm test
-npm run test:coverage
-npm run test:integration
-npm run pack:check
-```
+## コントリビュート
 
-`npm run test:integration` は `castd` バイナリを自動ビルドし（Go が必要）、`dist/` に出力された CommonJS モジュールを `test/smoke/sample.mp3` を使ってローカルの実 `castd` サーバーに対して検証します。ビルド済みバイナリを再利用する場合は次のように指定します。
+Issue と Pull Request を歓迎します。
 
-```sh
-CASTD_BIN=/path/to/castd npm run test:integration
-```
+- ドキュメントと GitHub 上の文章は、[AGENTS.md](../../AGENTS.md) のとおり英語本文に、初期状態で閉じた `<details>` ブロックで対応する日本語訳を付けてください。
+- テストファーストで開発してください。`packages/n8n-nodes-castd/` 配下で次を実行します。
+
+  ```sh
+  npm ci
+  npm run typecheck
+  npm run build
+  npm test
+  npm run test:coverage
+  npm run test:integration
+  npm run pack:check
+  ```
+
+- `npm run test:integration` は `castd` バイナリを自動ビルドし（Go が必要）、`dist/` に出力された CommonJS モジュールを `test/smoke/sample.mp3` を使ってローカルの実 `castd` サーバーに対して検証します。ビルド済みバイナリを再利用する場合は次のように指定します。
+
+  ```sh
+  CASTD_BIN=/path/to/castd npm run test:integration
+  ```
 
 ## ライセンス
 
