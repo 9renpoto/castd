@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { PACKAGE_NAME } from "./index";
+import { Castd, PACKAGE_NAME } from "./index";
 
 test("exports expected package name", () => {
   assert.equal(PACKAGE_NAME, "n8n-nodes-castd");
@@ -36,6 +36,18 @@ test("package.json defines required n8n community node metadata", () => {
       `expected built credential entrypoint to exist: ${credEntry}`,
     );
   }
+  assert.ok(pkg.n8n?.nodes?.includes("dist/nodes/Castd/Castd.node.js"));
+  for (const nodeEntry of pkg.n8n?.nodes ?? []) {
+    assert.ok(
+      existsSync(resolve(__dirname, "..", nodeEntry)),
+      `expected built node entrypoint to exist: ${nodeEntry}`,
+    );
+  }
+});
+
+test("exports Castd node class", () => {
+  const node = new Castd();
+  assert.equal(node.description.name, "castd");
 });
 
 test("package.json configures coverage cleanup and LCOV reporting", () => {

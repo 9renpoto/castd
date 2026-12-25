@@ -24,7 +24,9 @@
     "credentials": [
       "dist/credentials/CastdApi.credentials.js"
     ],
-    "nodes": []
+    "nodes": [
+      "dist/nodes/Castd/Castd.node.js"
+    ]
   },
   "scripts": {
     "clean": "node -e \"const fs=require('node:fs'); for (const d of ['dist','dist-test','coverage']) fs.rmSync(d,{recursive:true,force:true})\"",
