@@ -31,3 +31,9 @@ updates:
       interval: "monthly"
     cooldown:
       default-days: 7
+  - package-ecosystem: npm
+    directory: "/packages/n8n-nodes-castd"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7

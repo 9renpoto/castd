@@ -3,6 +3,7 @@
 coverage
 public
 docs
+packages
 test
 compose.yaml
 README.md

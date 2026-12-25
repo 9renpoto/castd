@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test } from "node:test";
+import { PACKAGE_NAME } from "./index";
+
+test("exports expected package name", () => {
+  assert.equal(PACKAGE_NAME, "n8n-nodes-castd");
+});
+
+test("package.json defines required n8n community node metadata", () => {
+  const pkgPath = resolve(__dirname, "..", "package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+    name: string;
+    keywords?: string[];
+    files?: string[];
+    peerDependencies?: Record<string, string>;
+    n8n?: {
+      n8nNodesApiVersion?: number;
+      credentials?: string[];
+      nodes?: string[];
+    };
+  };
+
+  assert.equal(pkg.name, "n8n-nodes-castd");
+  assert.ok(pkg.keywords?.includes("n8n-community-node-package"));
+  assert.equal(pkg.n8n?.n8nNodesApiVersion, 1);
+  assert.ok(pkg.peerDependencies && "n8n-workflow" in pkg.peerDependencies);
+  assert.ok(pkg.files?.includes("dist"));
+});

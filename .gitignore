@@ -5,3 +5,7 @@
 /examples/nginx/api_token
 /examples/nginx/htpasswd
 /examples/nginx/.env
+
+packages/n8n-nodes-castd/node_modules/
+packages/n8n-nodes-castd/dist/
+packages/n8n-nodes-castd/dist-test/

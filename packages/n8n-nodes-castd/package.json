@@ -1,0 +1,43 @@
+{
+  "name": "n8n-nodes-castd",
+  "version": "0.1.0",
+  "description": "n8n community node for the castd private podcast management API",
+  "license": "MIT",
+  "keywords": [
+    "n8n-community-node-package"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/9renpoto/castd.git",
+    "directory": "packages/n8n-nodes-castd"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [],
+    "nodes": []
+  },
+  "scripts": {
+    "clean": "node -e \"const fs=require('node:fs'); for (const d of ['dist','dist-test']) fs.rmSync(d,{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test \"dist-test/**/*.test.js\"",
+    "pack:check": "npm run build && npm pack --dry-run"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "n8n-workflow": "^3.7.3",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  }
+}
