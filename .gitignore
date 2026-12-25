@@ -9,4 +9,5 @@
 packages/n8n-nodes-castd/node_modules/
 packages/n8n-nodes-castd/dist/
 packages/n8n-nodes-castd/dist-test/
+packages/n8n-nodes-castd/dist-integration/
 packages/n8n-nodes-castd/coverage/

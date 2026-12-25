@@ -18,6 +18,7 @@
   - [Configuration](#configuration)
   - [HTTP API](#http-api)
   - [API reference](#api-reference)
+  - [n8n community node](#n8n-community-node)
   - [Serving the feed](#serving-the-feed)
 - [Security](#security)
 - [Contributing](#contributing)
@@ -150,6 +151,10 @@ The OpenAPI 3.1 specification is generated from `swag` v2 annotations in `cmd/ca
 - Rendered documentation: <https://9renpoto.github.io/castd/>
 - Raw specification: <https://9renpoto.github.io/castd/openapi.yaml>
 
+### n8n community node
+
+[`packages/n8n-nodes-castd/`](packages/n8n-nodes-castd/README.md) provides the official n8n community node (`n8n-nodes-castd`) covering all Phase 1 management API operations (`Episode: Upsert`, `List`, `Get`, `Delete`, and `System: Health Check`) with pre-flight binary validation and authenticated `CastdApi` credential testing.
+
 ### Serving the feed
 
 Mount the data directory read-only into a static web server, deny every path that starts with a dot so `.castd/` is never exposed, and enable Byte-Range responses for podcast clients. See [compose.yaml](compose.yaml) and [test/smoke/nginx.conf](test/smoke/nginx.conf) for a minimal read-only Nginx setup (`location ~ /\. { deny all; }` and Byte-Range support). In production deployments, add TLS termination and HTTP Basic authentication in front of the static server.
@@ -176,6 +181,16 @@ Issues and pull requests are welcome.
   go generate ./internal/api
   npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+  ```
+
+  For changes under `packages/n8n-nodes-castd/`:
+
+  ```sh
+  cd packages/n8n-nodes-castd
+  npm run typecheck
+  npm run test:coverage
+  npm run test:integration
+  npm run pack:check
   ```
 
 - CI generates `public/openapi.yaml` and publishes the `castd` coverage badge (`https://9renpoto.github.io/castd/coverage.svg`), the `n8n-nodes-castd` coverage badge (`https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg`), and the generated API documentation (`https://9renpoto.github.io/castd/`) to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
@@ -207,6 +222,7 @@ Issues and pull requests are welcome.
   - [設定](#設定)
   - [HTTP API](#http-api-1)
   - [API リファレンス](#api-リファレンス)
+  - [n8n Community Node](#n8n-community-node-1)
   - [フィードの配信](#フィードの配信)
 - [セキュリティ](#セキュリティ)
 - [コントリビュート](#コントリビュート)
@@ -339,6 +355,10 @@ OpenAPI 3.1 仕様は `cmd/castd` と `internal/api` の `swag` v2 アノテー�
 - レンダリング済みドキュメント: <https://9renpoto.github.io/castd/>
 - 生の仕様: <https://9renpoto.github.io/castd/openapi.yaml>
 
+### n8n Community Node
+
+[`packages/n8n-nodes-castd/`](packages/n8n-nodes-castd/README.md) では、Phase 1 管理 API の全オペレーション（`Episode: Upsert`、`List`、`Get`、`Delete`、`System: Health Check`）に対応し、事前バイナリ検証と認証込みの `CastdApi` Credential テストを備えた公式 n8n Community Node（`n8n-nodes-castd`）を提供しています。
+
 ### フィードの配信
 
 データディレクトリを読み取り専用で静的 Web サーバーにマウントし、`.castd/` が公開されないようドットで始まるパスをすべて拒否したうえで、ポッドキャストクライアント向けに Byte-Range 配信を有効にしてください。最小構成の読み取り専用 Nginx 設定例（`location ~ /\. { deny all; }` および Byte-Range 対応）は [compose.yaml](compose.yaml) と [test/smoke/nginx.conf](test/smoke/nginx.conf) を参照してください。本番運用では、静的サーバーの前段で TLS 終端および HTTP Basic 認証も組み合わせてください。
@@ -365,6 +385,16 @@ Issue と Pull Request を歓迎します。
   go generate ./internal/api
   npx --yes @redocly/cli@2.95.0 lint public/openapi.yaml
   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+  ```
+
+  `packages/n8n-nodes-castd/` を変更した場合は以下も実行します。
+
+  ```sh
+  cd packages/n8n-nodes-castd
+  npm run typecheck
+  npm run test:coverage
+  npm run test:integration
+  npm run pack:check
   ```
 
 - CI は `public/openapi.yaml` を生成し、`castd` カバレッジバッジ（`https://9renpoto.github.io/castd/coverage.svg`）、`n8n-nodes-castd` カバレッジバッジ（`https://9renpoto.github.io/castd/packages/n8n-nodes-castd/coverage.svg`）、および生成した API ドキュメント（`https://9renpoto.github.io/castd/`）を GitHub Pages へ公開します。リポジトリ設定で **Pages → Source** を **GitHub Actions** にしてください。
