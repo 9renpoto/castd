@@ -11,5 +11,6 @@ diff:
 summary:
   if: true
 report:
+  if: "github.event_name != 'pull_request' || github.event?.pull_request?.head?.repo?.full_name == env.GITHUB_REPOSITORY"
   datastores:
     - artifact://${GITHUB_REPOSITORY}

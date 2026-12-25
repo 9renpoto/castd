@@ -93,7 +93,7 @@ test(".octocov.yml configures monorepo package coverage and badge", () => {
   assert.match(config, /^summary:\n\s+if:\s*true$/m);
   assert.match(
     config,
-    /^report:\n\s+datastores:\n\s+-\s+artifact:\/\/\$\{GITHUB_REPOSITORY\}$/m,
+    /^report:\n\s+if:\s*"github\.event_name != 'pull_request' \|\| github\.event\?\.pull_request\?\.head\?\.repo\?\.full_name == env\.GITHUB_REPOSITORY"\n\s+datastores:\n\s+-\s+artifact:\/\/\$\{GITHUB_REPOSITORY\}$/m,
   );
   assert.doesNotMatch(config, /^viewer:/m);
 });
