@@ -163,6 +163,36 @@ Issues and pull requests are welcome.
   CASTD_BIN=/path/to/castd npm run test:integration
   ```
 
+### Releasing
+
+Publishing `n8n-nodes-castd` to npm is decoupled from the root Go/OCI container release (`vX.Y.Z` tags). Pushing a `vX.Y.Z` tag never triggers npm publishing, and pushing an `n8n-nodes-castd/vX.Y.Z` tag never triggers the Go/OCI image release.
+
+The [`.github/workflows/release-n8n-node.yml`](../../.github/workflows/release-n8n-node.yml) workflow runs exclusively on tags matching `n8n-nodes-castd/v[0-9]+.[0-9]+.[0-9]+`:
+
+1. Verifies that the tag version matches `version` in `packages/n8n-nodes-castd/package.json` (any mismatch fails before publishing).
+2. Runs `npm ci`, `npm run typecheck`, `npm run build`, `npm test`, `npm run pack:check` (with strict tarball file verification), and live `castd` integration tests (`npm run test:integration`).
+3. Publishes the package using `npm publish --provenance --access public` via OIDC Trusted Publishing (`id-token: write`, no `NODE_AUTH_TOKEN` secret).
+
+To cut a release after bumping `version` in `packages/n8n-nodes-castd/package.json` and merging to `main`:
+
+```sh
+git tag n8n-nodes-castd/v0.1.0
+git push origin n8n-nodes-castd/v0.1.0
+```
+
+#### One-time npm Trusted Publishing setup
+
+On [npmjs.com](https://www.npmjs.com/), open the `n8n-nodes-castd` package **Settings → Trusted Publisher → GitHub Actions** and configure:
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `9renpoto` |
+| Repository name | `castd` |
+| Workflow filename | `release-n8n-node.yml` |
+| Environment | *(leave empty)* |
+
+npm requires the package to already exist on npmjs.com before a Trusted Publisher can be attached. For the very first publish, publish the initial version once from an authorized maintainer account, then configure Trusted Publishing so all subsequent releases run tokenless from GitHub Actions.
+
 ## License
 
 [MIT](../../LICENSE) © 2026 9renpoto
@@ -334,6 +364,36 @@ Issue と Pull Request を歓迎します。
   ```sh
   CASTD_BIN=/path/to/castd npm run test:integration
   ```
+
+### リリース手順
+
+`n8n-nodes-castd` の npm 公開は、ルートの Go / OCI コンテナリリース（`vX.Y.Z` タグ）とは分離されています。`vX.Y.Z` タグで npm 公開は走らず、`n8n-nodes-castd/vX.Y.Z` タグで Go / OCI イメージリリースは走りません。
+
+[`.github/workflows/release-n8n-node.yml`](../../.github/workflows/release-n8n-node.yml) は `n8n-nodes-castd/v[0-9]+.[0-9]+.[0-9]+` に一致するタグのみで起動し、次を実行します。
+
+1. タグのバージョンと `packages/n8n-nodes-castd/package.json` の `version` の一致を検証します（不一致時は公開前に失敗します）。
+2. `npm ci`、`npm run typecheck`、`npm run build`、`npm test`、`npm run pack:check`（公開対象ファイルの厳密チェックを含む）、および実 `castd` 結合テスト（`npm run test:integration`）を実行します。
+3. OIDC Trusted Publishing（`id-token: write`、`NODE_AUTH_TOKEN` シークレット不要）を使って `npm publish --provenance --access public` で公開します。
+
+`packages/n8n-nodes-castd/package.json` の `version` を更新して `main` にマージしたあと、次でリリースします。
+
+```sh
+git tag n8n-nodes-castd/v0.1.0
+git push origin n8n-nodes-castd/v0.1.0
+```
+
+#### 初回の npm Trusted Publishing 設定
+
+[npmjs.com](https://www.npmjs.com/) で `n8n-nodes-castd` パッケージの **Settings → Trusted Publisher → GitHub Actions** を開き、以下を設定します。
+
+| 項目 | 値 |
+| --- | --- |
+| Repository owner | `9renpoto` |
+| Repository name | `castd` |
+| Workflow filename | `release-n8n-node.yml` |
+| Environment | *（空欄）* |
+
+npm の仕様上、Trusted Publisher を紐付けるにはパッケージが npmjs.com 上に既に存在している必要があります。初回のみメンテナーアカウントから初期バージョンを一度公開したうえで Trusted Publishing を設定すると、以降のリリースを GitHub Actions からトークンレスで実行できます。
 
 ## ライセンス
 
