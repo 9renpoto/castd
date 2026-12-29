@@ -1,8 +1,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { determineReleaseBump } = require("./determine-release-bump");
+const { determineReleaseBump } = require("./determine-release-bump.ts");
 
-const pullRequest = (sha, labels, overrides = {}) => ({
+interface PullRequestFixture {
+  merge_commit_sha: string | null;
+  merged_at: string | null;
+  user?: { login: string } | null;
+  labels: { name: string }[];
+}
+
+const pullRequest = (
+  sha: string,
+  labels: string[],
+  overrides: Partial<PullRequestFixture> = {},
+): PullRequestFixture => ({
   merge_commit_sha: sha,
   merged_at: "2026-10-21T00:00:00Z",
   user: { login: "contributor" },

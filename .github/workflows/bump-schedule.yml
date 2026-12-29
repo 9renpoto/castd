@@ -58,7 +58,7 @@ jobs:
               per_page: 100,
             });
             const { determineReleaseBump } = require(
-              `${process.env.GITHUB_WORKSPACE}/.github/scripts/determine-release-bump.js`
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/determine-release-bump.ts`
             );
             const semver = determineReleaseBump(pullRequests, releaseCommitShas);
             core.setOutput("semver", semver ?? "");

@@ -10,9 +10,9 @@ const {
   verifyTagMatchesPackageVersion,
   verifyPackFiles,
   runCli,
-} = require("./verify-n8n-node-release");
+} = require("./verify-n8n-node-release.ts");
 
-const validPackJson = (paths) =>
+const validPackJson = (paths: string[]): string =>
   JSON.stringify([
     {
       name: "n8n-nodes-castd",
@@ -36,7 +36,7 @@ test("extractTagVersion accepts valid n8n-nodes-castd semver tags", () => {
 });
 
 test("extractTagVersion rejects invalid tags", () => {
-  const invalidTags = [
+  const invalidTags: unknown[] = [
     "v0.1.0",
     "n8n-nodes-castd/0.1.0",
     "n8n-nodes-castd/v0.1.0-rc.1",
@@ -225,7 +225,7 @@ test("runCli check-pack validates stdin JSON and rejects unknown subcommands", (
 });
 
 test("CLI subprocess exits 0 on valid input and non-zero on failure", () => {
-  const scriptPath = path.join(__dirname, "verify-n8n-node-release.js");
+  const scriptPath = path.join(__dirname, "verify-n8n-node-release.ts");
   const ok = spawnSync(process.execPath, [scriptPath, "check-pack"], {
     input: validPackJson(REQUIRED_FILES),
     encoding: "utf8",

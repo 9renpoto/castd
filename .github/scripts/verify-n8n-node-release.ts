@@ -14,7 +14,25 @@ const REQUIRED_PACK_FILES = [
 ];
 const TEST_ARTIFACT_PATTERN = /\.test\.(?:[cm]?js|d\.[cm]?ts|ts)(?:\.map)?$/;
 
-function extractTagVersion(tag) {
+interface PackageJson {
+  name?: unknown;
+  version?: unknown;
+}
+
+interface VerifiedPackage {
+  name: string;
+  version: string;
+}
+
+interface PackFileEntry {
+  path?: unknown;
+}
+
+interface PackResult {
+  files?: unknown;
+}
+
+function extractTagVersion(tag: unknown): string {
   if (typeof tag !== "string") {
     throw new Error(`Invalid n8n-nodes-castd release tag: ${String(tag)}`);
   }
@@ -27,7 +45,10 @@ function extractTagVersion(tag) {
   return match[1];
 }
 
-function verifyTagMatchesPackageVersion(tag, pkg) {
+function verifyTagMatchesPackageVersion(
+  tag: unknown,
+  pkg: PackageJson | null | undefined,
+): VerifiedPackage {
   const tagVersion = extractTagVersion(tag);
   if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
     throw new Error("Invalid package.json object");
@@ -48,7 +69,7 @@ function verifyTagMatchesPackageVersion(tag, pkg) {
   return { name: pkg.name, version: pkg.version };
 }
 
-function isAllowedPackPath(filePath) {
+function isAllowedPackPath(filePath: string): boolean {
   if (ALLOWED_ROOT_FILES.has(filePath)) {
     return true;
   }
@@ -62,21 +83,21 @@ function isAllowedPackPath(filePath) {
   return !TEST_ARTIFACT_PATTERN.test(filePath);
 }
 
-function verifyPackFiles(packJson) {
-  const parsed = JSON.parse(packJson);
+function verifyPackFiles(packJson: string): string[] {
+  const parsed: unknown = JSON.parse(packJson);
   if (!Array.isArray(parsed) || parsed.length !== 1) {
     throw new Error(
       "Expected npm pack --dry-run --json output to be a single-element array",
     );
   }
-  const files = parsed[0]?.files;
+  const files = (parsed[0] as PackResult | undefined)?.files;
   if (!Array.isArray(files) || files.length === 0) {
     throw new Error(
       "Expected npm pack --dry-run --json output to contain a non-empty files array",
     );
   }
 
-  const paths = files.map((entry) => {
+  const paths = files.map((entry: PackFileEntry | null | undefined) => {
     if (!entry || typeof entry.path !== "string" || entry.path.length === 0) {
       throw new Error("Invalid file entry in npm pack --dry-run --json output");
     }
@@ -102,16 +123,20 @@ function verifyPackFiles(packJson) {
   return paths;
 }
 
-function runCli(args, env = {}, stdinText) {
+function runCli(
+  args: string[],
+  env: Record<string, string | undefined> = {},
+  stdinText?: string,
+): string {
   const [command, targetPath] = args;
   if (command === "check-version") {
     if (!targetPath) {
       throw new Error(
-        "Usage: verify-n8n-node-release.js check-version <package.json>",
+        "Usage: verify-n8n-node-release.ts check-version <package.json>",
       );
     }
     const tag = env.RELEASE_TAG ?? env.GITHUB_REF_NAME;
-    const pkg = JSON.parse(fs.readFileSync(targetPath, "utf8"));
+    const pkg = JSON.parse(fs.readFileSync(targetPath, "utf8")) as PackageJson;
     const verified = verifyTagMatchesPackageVersion(tag, pkg);
     return `Verified ${verified.name}@${verified.version} matches tag ${tag}`;
   }
@@ -123,7 +148,7 @@ function runCli(args, env = {}, stdinText) {
   }
 
   throw new Error(
-    "Usage: verify-n8n-node-release.js <check-version <package.json> | check-pack>",
+    "Usage: verify-n8n-node-release.ts <check-version <package.json> | check-pack>",
   );
 }
 
