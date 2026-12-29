@@ -38,7 +38,7 @@ jobs:
       - name: Verify tag matches package.json version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: node .github/scripts/verify-n8n-node-release.js check-version packages/n8n-nodes-castd/package.json
+        run: node .github/scripts/verify-n8n-node-release.ts check-version packages/n8n-nodes-castd/package.json
 
       - name: Install dependencies
         working-directory: packages/n8n-nodes-castd
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run pack:check
-          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-release.js check-pack
+          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-release.ts check-pack
 
       - name: Build castd binary
         run: go build -o "$RUNNER_TEMP/castd" ./cmd/castd
@@ -92,7 +92,7 @@ jobs:
       - name: Verify tag matches package.json version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: node .github/scripts/verify-n8n-node-release.js check-version packages/n8n-nodes-castd/package.json
+        run: node .github/scripts/verify-n8n-node-release.ts check-version packages/n8n-nodes-castd/package.json
 
       - name: Install dependencies
         working-directory: packages/n8n-nodes-castd
@@ -106,7 +106,7 @@ jobs:
         working-directory: packages/n8n-nodes-castd
         run: |
           set -euo pipefail
-          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-release.js check-pack
+          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-release.ts check-pack
 
       - name: Publish to npm with provenance
         working-directory: packages/n8n-nodes-castd
