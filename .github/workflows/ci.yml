@@ -121,20 +121,29 @@ jobs:
         with:
           artifact_name: octocov-coverage-pages
 
+  gitleaks:
+    uses: 9renpoto/.github/.github/workflows/gitleaks.yml@fc3d6931acd616c366f28b438bda3dba8b28198a
+
+  typos:
+    uses: 9renpoto/.github/.github/workflows/typos.yml@fc3d6931acd616c366f28b438bda3dba8b28198a
+
   lint:
+    needs: [gitleaks, typos]
+    if: always()
     name: Lint & Security Checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
+      - name: Require successful Gitleaks and typos checks
+        if: needs.gitleaks.result != 'success' || needs.typos.result != 'success'
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Check spelling with typos
-        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -150,11 +159,6 @@ jobs:
             echo "$UNFORMATTED"
             exit 1
           fi
-
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   container:
     name: Container Build & Smoke Test
