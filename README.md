@@ -8,6 +8,7 @@
 > A lightweight, API-only daemon that publishes private podcast RSS feeds from uploaded MP3 files.
 
 `castd` accepts an MP3 file and its metadata over HTTP, validates the audio and measures its duration in pure Go, and atomically writes `episodes/{id}.mp3` and a podcast-ready `feed.xml` into a data directory. It has no web UI and no dependency on how the audio was produced. A separate read-only web server such as Nginx or Caddy serves the files to podcast clients.
+The Japanese reading of castd is **キャストディー**.
 
 ## Table of Contents
 
